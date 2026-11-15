@@ -1,0 +1,50 @@
+# Ask Your Database
+
+Ask a question in English, get a number you can actually trust — or get told that
+the system isn't sure.
+
+Text-to-SQL on its own is a solved party trick. The hard part is knowing when the
+answer is wrong. This project generates five candidate queries for every question,
+runs all five, and only shows a number when they agree on the result. When they
+disagree, it says so instead of guessing.
+
+## Status
+
+Early. Right now this is the demo warehouse and nothing else.
+
+## Running the database
+
+```
+docker compose up -d
+psql postgresql://ayd:ayd@localhost:5433/ayd
+```
+
+Port 5433, not 5432, so it doesn't collide with a postgres you already have.
+
+Two roles exist. `ayd` owns the schema; `ayd_ro` is what the app will connect as —
+read-only at the role level with an 8 second statement timeout, so a generated
+`UPDATE` fails in the database and not just in application code.
+
+## The data
+
+A small sales warehouse: 6 regions, 500 customers, 120 products, 24 reps,
+20,000 orders, ~50,000 order lines, plus payments and refunds.
+
+It is deliberately not clean, because clean data hides the whole problem:
+
+- **"Revenue" has at least three defensible definitions.** Sum of
+  `quantity * unit_price` off the order lines, sum of `payments.gross_amount`, or
+  sum of `payments.net_amount` after processor fees. They give different numbers.
+- **Orders have two dates.** `placed_at` and `shipped_at`. "Sales in October"
+  depends on which one you mean.
+- **Some orders must be excluded.** `status` can be `void`, and `refunded` orders
+  have a matching row in `refunds` that may be partial.
+- **Discounts live on the line, not the order.** Forgetting `discount_pct`
+  overstates everything by a few percent — small enough that nobody notices.
+
+Every one of those is a trap a language model falls into, and the point of the
+semantic layer is to settle them once in YAML instead of per question.
+
+## Licence
+
+MIT.
