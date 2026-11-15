@@ -10,7 +10,28 @@ disagree, it says so instead of guessing.
 
 ## Status
 
-Early. Right now this is the demo warehouse and nothing else.
+Early, but the parts that do not need a language model are done and tested.
+
+| Working | Where |
+|---|---|
+| Demo warehouse, deterministic seed | `db/init/` |
+| Read-only role, 8s statement timeout | `db/init/03_readonly_role.sql` |
+| SQL guard rails on the parse tree | `api/app/guard.py` |
+| Plan-cost ceiling before execution | `api/app/execute.py` |
+| Result fingerprinting for agreement | `api/app/fingerprint.py` |
+
+Not built yet: the semantic layer, schema retrieval, candidate generation, and
+the eval harness.
+
+## Backend
+
+```
+python3 -m venv api/.venv
+api/.venv/bin/pip install -r api/requirements-dev.txt
+cd api && .venv/bin/python -m pytest
+```
+
+70 tests. The ones that need postgres skip themselves if it is not running.
 
 ## Running the database
 
