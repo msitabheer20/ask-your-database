@@ -7,8 +7,8 @@ services:
       POSTGRES_USER: ayd
       POSTGRES_PASSWORD: ayd
     ports:
-      # 5433 on the host so this never fights a local postgres on 5432
-      - "5433:5432"
+      # 5455 on the host: 5432, 5433 and 5434 are all taken on this machine
+      - "127.0.0.1:5455:5432"
     volumes:
       - ./db/init:/docker-entrypoint-initdb.d:ro
       - pgdata:/var/lib/postgresql/data

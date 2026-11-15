@@ -16,10 +16,11 @@ Early. Right now this is the demo warehouse and nothing else.
 
 ```
 docker compose up -d
-psql postgresql://ayd:ayd@localhost:5433/ayd
+psql postgresql://ayd:ayd@localhost:5455/ayd
 ```
 
-Port 5433, not 5432, so it doesn't collide with a postgres you already have.
+Port 5455 on the host — 5432, 5433 and 5434 are already in use here. Bound to
+localhost only.
 
 Two roles exist. `ayd` owns the schema; `ayd_ro` is what the app will connect as —
 read-only at the role level with an 8 second statement timeout, so a generated
