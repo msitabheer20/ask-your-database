@@ -19,9 +19,32 @@ Early, but the parts that do not need a language model are done and tested.
 | SQL guard rails on the parse tree | `api/app/guard.py` |
 | Plan-cost ceiling before execution | `api/app/execute.py` |
 | Result fingerprinting for agreement | `api/app/fingerprint.py` |
+| Schema introspection with value lists | `api/app/introspect.py` |
+| Semantic layer, validated against the live schema | `semantic/`, `api/app/semantic.py` |
+| Deterministic SQL compiler (the eval baseline) | `api/app/compile.py` |
 
-Not built yet: the semantic layer, schema retrieval, candidate generation, and
-the eval harness.
+Not built yet: candidate generation, voting, and the eval harness. Those are the
+parts that need a model.
+
+## The semantic layer
+
+`semantic/metrics.yaml` holds the business definitions, `semantic/joins.yaml` the
+canonical join paths and the ways these tables can be combined to produce a wrong
+number without producing an error.
+
+```
+cd api && .venv/bin/python -m app.semantic
+```
+
+That prints the definitions as the model will see them and checks every table and
+column against the live database, so a typo in the YAML fails loudly.
+
+The compiler in `api/app/compile.py` turns a request like
+`revenue by region since July` into SQL with no model involved. It refuses one
+thing on purpose: asking for revenue broken down by product category would need
+`payments` joined to `order_items`, which multiplies every payment by the number
+of lines on its order. It raises and names the fix instead of returning a number
+that is quietly 3x too big.
 
 ## Backend
 
@@ -31,7 +54,7 @@ api/.venv/bin/pip install -r api/requirements-dev.txt
 cd api && .venv/bin/python -m pytest
 ```
 
-70 tests. The ones that need postgres skip themselves if it is not running.
+148 tests. The ones that need postgres skip themselves if it is not running.
 
 ## Running the database
 
