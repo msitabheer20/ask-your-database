@@ -9,7 +9,7 @@ version: 1
 metrics:
   revenue:
     label: Revenue
-    description: Money actually received, net of processor fees, less refunds.
+    description: Money received from customers, after processor fees. Refunds not deducted.
     sql: sum(payments.net_amount)
     filters:
       - orders.status <> 'void'
@@ -17,9 +17,14 @@ metrics:
     synonyms: [revenue, sales, turnover, top line, income, how much did we make]
     notes: >
       Deliberately not sum(order_items.quantity * unit_price). That is value
-      booked at order time, not money received: it ignores processor fees,
-      refunds, and orders that were voided after the fact. On this data the two
-      differ by about 25 percent, so the choice is not cosmetic.
+      booked at order time, not money received: it ignores processor fees and
+      orders that were voided after the fact. On this data the two differ by
+      about 25 percent, so the choice is not cosmetic.
+
+      Refunds are NOT subtracted here. Deducting them needs a subquery, because
+      joining refunds to payments directly double counts the payment (see the
+      hazard in joins.yaml). For a refund-aware figure, report revenue and
+      refunded_amount side by side.
 
   booked_value:
     label: Booked value
