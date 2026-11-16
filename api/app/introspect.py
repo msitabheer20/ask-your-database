@@ -69,6 +69,10 @@ class Catalog:
     def table_names(self) -> set[str]:
         return {t.name for t in self.tables}
 
+    def has_column(self, table: str, column: str) -> bool:
+        t = self.table(table)
+        return t is not None and any(c.name == column for c in t.columns)
+
     def to_text(self) -> str:
         return "\n\n".join(t.render() for t in self.tables)
 

@@ -1,0 +1,74 @@
+# Canonical join paths, and the ways of combining these tables that produce a
+# wrong number without producing an error.
+#
+# The key is 'condition', not 'on': YAML 1.1 parses a bare 'on' as boolean true.
+
+version: 1
+
+joins:
+  - from: orders
+    to: customers
+    condition: orders.customer_id = customers.customer_id
+    cardinality: many_to_one
+  - from: orders
+    to: sales_reps
+    condition: orders.rep_id = sales_reps.rep_id
+    cardinality: many_to_one
+    notes: rep_id is nullable; an inner join here silently drops those orders.
+  - from: customers
+    to: regions
+    condition: customers.region_id = regions.region_id
+    cardinality: many_to_one
+  - from: sales_reps
+    to: regions
+    condition: sales_reps.region_id = regions.region_id
+    cardinality: many_to_one
+    notes: >
+      There are two routes to a region: through the customer and through the
+      rep. They are different questions. "Revenue by region" normally means the
+      customer's region.
+  - from: order_items
+    to: orders
+    condition: order_items.order_id = orders.order_id
+    cardinality: many_to_one
+  - from: order_items
+    to: products
+    condition: order_items.product_id = products.product_id
+    cardinality: many_to_one
+  - from: products
+    to: categories
+    condition: products.category_id = categories.category_id
+    cardinality: many_to_one
+  - from: payments
+    to: orders
+    condition: payments.order_id = orders.order_id
+    cardinality: one_to_one
+  - from: refunds
+    to: orders
+    condition: refunds.order_id = orders.order_id
+    cardinality: many_to_one
+
+hazards:
+  - tables: [payments, order_items]
+    problem: >
+      Joining payments to order_items through orders multiplies every payment by
+      the number of lines on its order, inflating revenue by roughly the average
+      line count. The query succeeds and the number is wrong.
+    fix: >
+      Aggregate one side in a subquery before joining, or answer from one side
+      only.
+
+  - tables: [refunds, payments]
+    problem: >
+      An order can have several refunds but only one payment, so joining them
+      directly double counts the payment.
+    fix: Sum refunds per order in a subquery first.
+
+  - tables: [orders]
+    problem: >
+      orders has two dates. placed_at is when the customer ordered, shipped_at is
+      when it left. Filtering a revenue question by placed_at while summing
+      payments mixes two timelines.
+    fix: >
+      Use the date_column declared on the metric. Revenue is dated by
+      payments.paid_at, booked value by orders.placed_at.

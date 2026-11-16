@@ -1,0 +1,128 @@
+# Business definitions. This file is the point of the whole project: the model
+# looks these up instead of guessing, and every number the system returns can be
+# traced back to a line in here.
+#
+# Rule for this file: if two analysts could reasonably disagree, it belongs here.
+
+version: 1
+
+metrics:
+  revenue:
+    label: Revenue
+    description: Money actually received, net of processor fees, less refunds.
+    sql: sum(payments.net_amount)
+    filters:
+      - orders.status <> 'void'
+    date_column: payments.paid_at
+    synonyms: [revenue, sales, turnover, top line, income, how much did we make]
+    notes: >
+      Deliberately not sum(order_items.quantity * unit_price). That is value
+      booked at order time, not money received: it ignores processor fees,
+      refunds, and orders that were voided after the fact. On this data the two
+      differ by about 25 percent, so the choice is not cosmetic.
+
+  booked_value:
+    label: Booked value
+    description: Order value at the moment of sale, after line discounts, before fees.
+    sql: sum(order_items.quantity * order_items.unit_price * (1 - order_items.discount_pct))
+    filters:
+      - orders.status <> 'void'
+    date_column: orders.placed_at
+    synonyms: [booked value, order value, bookings, gross sales, order total]
+    notes: >
+      Use this for sales performance questions, where what matters is what the
+      rep closed, not what the processor settled. discount_pct lives on the line,
+      not the order, and forgetting it overstates everything by a few percent.
+
+  gross_payments:
+    label: Gross payments
+    description: Amount charged to customers, before processor fees are deducted.
+    sql: sum(payments.gross_amount)
+    date_column: payments.paid_at
+    synonyms: [gross payments, amount charged, gross receipts]
+    notes: >
+      Finance asks for this when reconciling against processor statements.
+      It is not revenue; the fee has not been taken out yet.
+
+  refunded_amount:
+    label: Refunded amount
+    description: Money returned to customers. Refunds can be partial.
+    sql: sum(refunds.amount)
+    date_column: refunds.refunded_at
+    synonyms: [refunds, refunded, money back, returns, chargebacks]
+
+  order_count:
+    label: Orders
+    description: Number of orders placed, excluding voided ones.
+    sql: count(distinct orders.order_id)
+    filters:
+      - orders.status <> 'void'
+    date_column: orders.placed_at
+    synonyms: [orders, order count, how many orders, number of orders, volume]
+
+  average_order_value:
+    label: Average order value
+    description: Booked value divided by order count. Excludes voided orders.
+    sql: >
+      sum(order_items.quantity * order_items.unit_price * (1 - order_items.discount_pct))
+      / nullif(count(distinct orders.order_id), 0)
+    filters:
+      - orders.status <> 'void'
+    date_column: orders.placed_at
+    synonyms: [aov, average order value, average basket, basket size, average spend]
+    notes: >
+      nullif guards against dividing by zero when a filter matches no orders.
+      Answering 0 would be wrong; answering nothing is correct.
+
+  active_customers:
+    label: Active customers
+    description: Customers who have not churned.
+    sql: count(distinct customers.customer_id)
+    filters:
+      - customers.churned_on is null
+    synonyms: [active customers, customers, current customers, live accounts]
+    notes: >
+      A customer with churned_on set is gone. Counting all rows in customers
+      silently includes churned accounts and overstates the base by about 8
+      percent on this data.
+
+  discount_given:
+    label: Discount given
+    description: Value given away as line level discounts.
+    sql: sum(order_items.quantity * order_items.unit_price * order_items.discount_pct)
+    filters:
+      - orders.status <> 'void'
+    date_column: orders.placed_at
+    synonyms: [discount, discounts, markdown, money given away]
+
+dimensions:
+  region:
+    sql: regions.region_name
+    synonyms: [region, territory, area, geography]
+  country:
+    sql: regions.country
+    synonyms: [country, market]
+  segment:
+    sql: customers.segment
+    synonyms: [segment, customer size, tier]
+  channel:
+    sql: orders.channel
+    synonyms: [channel, source, where the order came from]
+  category:
+    sql: categories.category_name
+    synonyms: [category, product category, product type]
+  product:
+    sql: products.product_name
+    synonyms: [product, item, sku]
+  customer:
+    sql: customers.company_name
+    synonyms: [customer, client, account, company]
+  rep:
+    sql: sales_reps.full_name
+    synonyms: [rep, sales rep, salesperson, account manager, who sold]
+  payment_method:
+    sql: payments.method
+    synonyms: [payment method, how they paid, card or wire]
+  status:
+    sql: orders.status
+    synonyms: [status, order status, state]
