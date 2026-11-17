@@ -22,9 +22,37 @@ Early, but the parts that do not need a language model are done and tested.
 | Schema introspection with value lists | `api/app/introspect.py` |
 | Semantic layer, validated against the live schema | `semantic/`, `api/app/semantic.py` |
 | Deterministic SQL compiler (the eval baseline) | `api/app/compile.py` |
+| Rule based question parsing (zero tokens) | `api/app/parse.py` |
+| Eval harness, gold set, paraphrase set | `eval/`, `api/app/evaluate.py` |
 
-Not built yet: candidate generation, voting, and the eval harness. Those are the
-parts that need a model.
+Not built yet: candidate generation and voting. Those are the parts that need a
+model.
+
+## Where it stands, measured
+
+```
+cd api && .venv/bin/python -m app.evaluate
+```
+
+| suite | correct | of answerable | wrong numbers shown |
+|---|---|---|---|
+| declared vocabulary | 22/23 (96%) | 94% | 0 |
+| paraphrased | 2/13 (15%) | 0% | 0 |
+
+Read those two rows together, because the first one on its own is misleading.
+
+The same person wrote the synonym lists and the questions in
+`eval/questions.yaml`, so 96% mostly measures whether the vocabulary matches
+itself. `eval/paraphrases.yaml` asks the same questions in words that are
+deliberately absent from the semantic layer — "how much cash came in during the
+third quarter of 2026" instead of "revenue in Q3 2026" — and rule matching
+answers none of them. A test enforces that separation: if a paraphrase ever
+reuses a declared synonym, the suite fails.
+
+That gap is the job description for the language model: turn 11 refusals into
+correct answers without introducing a single wrong one. The baseline's zero in
+the last column is the bar, not its accuracy — a system that declines is
+recoverable, a system that quietly returns the wrong number is not.
 
 ## The semantic layer
 
@@ -54,7 +82,7 @@ api/.venv/bin/pip install -r api/requirements-dev.txt
 cd api && .venv/bin/python -m pytest
 ```
 
-148 tests. The ones that need postgres skip themselves if it is not running.
+166 tests. The ones that need postgres skip themselves if it is not running.
 
 ## Running the database
 
