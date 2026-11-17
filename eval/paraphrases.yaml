@@ -1,0 +1,60 @@
+# The same questions in words that are NOT in the synonym lists.
+#
+# questions.yaml flatters the rule based baseline, because the same person wrote
+# the synonyms and the questions. This suite exists to stop that: every phrasing
+# here deliberately avoids the declared vocabulary. The gap between the two
+# suites is the honest measure of what a language model is worth here.
+#
+# "like: q01" inherits that question's gold SQL and expectation.
+
+- id: p01
+  like: q01
+  question: how much cash came in during the third quarter of 2026?
+
+- id: p02
+  like: q02
+  question: what did we bill across the whole of 2025?
+
+- id: p03
+  like: q03
+  question: count the purchases made in October 2026
+
+- id: p04
+  like: q04
+  question: break takings down geographically
+
+- id: p05
+  like: q05
+  question: what does a typical order come to?
+
+- id: p06
+  like: q07
+  question: how many clients are still with us?
+
+- id: p07
+  like: q08
+  question: how much went back to buyers during 2026?
+
+- id: p08
+  like: q10
+  question: which salespeople brought in the most money?
+
+- id: p09
+  like: q13
+  question: what did the processor charge in September 2026?
+
+- id: p10
+  like: q17
+  question: what is the size of our order book?
+
+- id: p11
+  like: q11
+  question: how much did we knock off prices in the second quarter of 2026?
+
+- id: p12
+  like: r01
+  question: how profitable are we?
+
+- id: p13
+  like: r03
+  question: name our most valuable buyer

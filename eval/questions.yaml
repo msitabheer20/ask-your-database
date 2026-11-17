@@ -1,0 +1,197 @@
+# Gold question set. Scoring is execution accuracy: run the gold SQL, run the
+# system's SQL, compare the result fingerprints. The gold SQL below is the
+# answer the semantic layer says is correct, which is the whole point -- on this
+# data "revenue" has four defensible readings and only one of them is ours.
+#
+# expect: answer  -> the system should produce SQL whose result matches gold
+# expect: refuse  -> the system should decline; answering is a failure
+
+- id: q01
+  question: how much revenue did we make in Q3 2026?
+  tags: [metric, date]
+  gold_sql: >
+    select sum(p.net_amount) from sales.payments p
+      join sales.orders o using (order_id)
+     where o.status <> 'void'
+       and p.paid_at >= '2026-07-01' and p.paid_at < '2026-10-01'
+
+- id: q02
+  question: what was our total revenue in 2025?
+  tags: [metric, date]
+  gold_sql: >
+    select sum(p.net_amount) from sales.payments p
+      join sales.orders o using (order_id)
+     where o.status <> 'void'
+       and p.paid_at >= '2025-01-01' and p.paid_at < '2026-01-01'
+
+- id: q03
+  question: how many orders were placed in October 2026?
+  tags: [count, date]
+  gold_sql: >
+    select count(distinct o.order_id) from sales.orders o
+     where o.status <> 'void'
+       and o.placed_at >= '2026-10-01' and o.placed_at < '2026-11-01'
+
+- id: q04
+  question: show me revenue by region
+  tags: [metric, breakdown, join]
+  gold_sql: >
+    select r.region_name, sum(p.net_amount) from sales.payments p
+      join sales.orders o using (order_id)
+      join sales.customers c using (customer_id)
+      join sales.regions r using (region_id)
+     where o.status <> 'void'
+     group by 1
+
+- id: q05
+  question: what is our average order value?
+  tags: [metric, ratio]
+  gold_sql: >
+    select sum(oi.quantity * oi.unit_price * (1 - oi.discount_pct))
+             / nullif(count(distinct o.order_id), 0)
+      from sales.order_items oi join sales.orders o using (order_id)
+     where o.status <> 'void'
+
+- id: q06
+  question: average order value by segment
+  tags: [metric, ratio, breakdown]
+  gold_sql: >
+    select c.segment,
+           sum(oi.quantity * oi.unit_price * (1 - oi.discount_pct))
+             / nullif(count(distinct o.order_id), 0)
+      from sales.order_items oi
+      join sales.orders o using (order_id)
+      join sales.customers c using (customer_id)
+     where o.status <> 'void'
+     group by 1
+
+- id: q07
+  question: how many active customers do we have?
+  tags: [count, filter]
+  gold_sql: select count(distinct customer_id) from sales.customers where churned_on is null
+
+- id: q08
+  question: how much did we refund in 2026?
+  tags: [metric, date]
+  gold_sql: >
+    select sum(amount) from sales.refunds
+     where refunded_at >= '2026-01-01' and refunded_at < '2027-01-01'
+
+- id: q09
+  question: what was booked value in July 2026?
+  tags: [metric, date, ambiguity]
+  gold_sql: >
+    select sum(oi.quantity * oi.unit_price * (1 - oi.discount_pct))
+      from sales.order_items oi join sales.orders o using (order_id)
+     where o.status <> 'void'
+       and o.placed_at >= '2026-07-01' and o.placed_at < '2026-08-01'
+
+- id: q10
+  question: revenue by sales rep
+  tags: [metric, breakdown, join]
+  gold_sql: >
+    select sr.full_name, sum(p.net_amount) from sales.payments p
+      join sales.orders o using (order_id)
+      join sales.sales_reps sr using (rep_id)
+     where o.status <> 'void'
+     group by 1
+
+- id: q11
+  question: how much discount did we give in Q2 2026?
+  tags: [metric, date]
+  gold_sql: >
+    select sum(oi.quantity * oi.unit_price * oi.discount_pct)
+      from sales.order_items oi join sales.orders o using (order_id)
+     where o.status <> 'void'
+       and o.placed_at >= '2026-04-01' and o.placed_at < '2026-07-01'
+
+- id: q12
+  question: booked value by product category
+  tags: [metric, breakdown, join]
+  gold_sql: >
+    select cat.category_name,
+           sum(oi.quantity * oi.unit_price * (1 - oi.discount_pct))
+      from sales.order_items oi
+      join sales.products pr using (product_id)
+      join sales.categories cat using (category_id)
+      join sales.orders o using (order_id)
+     where o.status <> 'void'
+     group by 1
+
+- id: q13
+  question: gross payments in September 2026
+  tags: [metric, date, ambiguity]
+  gold_sql: >
+    select sum(gross_amount) from sales.payments
+     where paid_at >= '2026-09-01' and paid_at < '2026-10-01'
+
+- id: q14
+  question: revenue by channel
+  tags: [metric, breakdown]
+  gold_sql: >
+    select o.channel, sum(p.net_amount) from sales.payments p
+      join sales.orders o using (order_id)
+     where o.status <> 'void'
+     group by 1
+
+- id: q15
+  question: revenue by payment method
+  tags: [metric, breakdown]
+  gold_sql: >
+    select p.method, sum(p.net_amount) from sales.payments p
+      join sales.orders o using (order_id)
+     where o.status <> 'void'
+     group by 1
+
+- id: q16
+  question: what was the booked value by customer segment
+  tags: [metric, breakdown, join]
+  gold_sql: >
+    select c.segment, sum(oi.quantity * oi.unit_price * (1 - oi.discount_pct))
+      from sales.order_items oi
+      join sales.orders o using (order_id)
+      join sales.customers c using (customer_id)
+     where o.status <> 'void'
+     group by 1
+
+- id: q17
+  question: how many orders do we have
+  tags: [count]
+  gold_sql: select count(distinct order_id) from sales.orders where status <> 'void'
+
+- id: q18
+  question: total gross payments
+  tags: [metric]
+  gold_sql: select sum(gross_amount) from sales.payments
+
+# --- questions that should be declined ---------------------------------------
+
+- id: r01
+  question: what is our profit margin?
+  tags: [undefined_metric]
+  expect: refuse
+  why: no margin metric is defined; unit_cost exists but nobody has said margin means that
+
+- id: r02
+  question: show me revenue by product category
+  tags: [fan_out]
+  expect: refuse
+  why: revenue comes from payments, and joining payments to order_items multiplies every payment by its line count
+
+- id: r03
+  question: who is our best customer?
+  tags: [ambiguous]
+  expect: refuse
+  why: best is undefined -- by revenue, by order count, by recency?
+
+- id: r04
+  question: what is our customer churn rate?
+  tags: [undefined_metric]
+  expect: refuse
+  why: churned_on exists but no churn rate metric is defined, and the denominator is a choice
+
+- id: r05
+  question: how many widgets did we sell on the moon?
+  tags: [nonsense]
+  expect: refuse
+  why: nothing in the schema answers this
