@@ -19,6 +19,7 @@ from decimal import Decimal
 from typing import Any
 
 from .generate import Generator
+from .hazard import HazardChecker
 from .introspect import Catalog, introspect
 from .semantic import SemanticLayer, load as load_semantic
 from .vote import Policy, Verdict, verify
@@ -88,6 +89,7 @@ class Asker:
         self.schema = schema
         self._catalog = catalog
         self._layer = layer
+        self._hazard_check: HazardChecker | None = None
         self.policy = policy or Policy()
 
     @property
@@ -101,6 +103,12 @@ class Asker:
         if self._layer is None:
             self._layer = load_semantic()
         return self._layer
+
+    @property
+    def hazard_check(self) -> HazardChecker:
+        if self._hazard_check is None:
+            self._hazard_check = HazardChecker(self.layer)
+        return self._hazard_check
 
     def ask(self, question: str, *, n: int | None = None) -> Answer:
         import time
@@ -128,6 +136,7 @@ class Asker:
             sqls,
             policy=self.policy,
             allowed_tables=self.catalog.table_names,
+            hazard_check=self.hazard_check,
         )
         answer = self._from_verdict(question, verdict)
         answer.drafted = len(drafts)

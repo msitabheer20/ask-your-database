@@ -23,6 +23,10 @@ below rather than ignored:
     agree on a number. Empty winners are held to a higher bar.
   * Candidates that fail do not get a vote, but a high failure rate is itself
     information about the question, so it is reported rather than discarded.
+
+A candidate can also be thrown out for tripping a declared hazard, which is
+checked before it runs. That check is injected rather than imported, so this
+module stays ignorant of the semantic layer.
 """
 
 from __future__ import annotations
@@ -38,6 +42,9 @@ from .guard import GuardError, check as guard_check
 # A runner takes validated SQL and returns a QueryResult. Swappable so the
 # voting logic can be tested without a database.
 Runner = Callable[[str], QueryResult]
+
+# Returns the declared hazards a query trips, empty if it is clean.
+HazardCheck = Callable[[str], list[str]]
 
 
 @dataclass
@@ -175,8 +182,9 @@ def evaluate_candidate(
     allowed_tables: Collection[str] | None = None,
     max_rows: int = 5000,
     runner: Runner = run,
+    hazard_check: HazardCheck | None = None,
 ) -> Candidate:
-    """Guard, then run, then fingerprint one candidate. Never raises."""
+    """Guard, check hazards, run, fingerprint. Never raises."""
     candidate = Candidate(sql=sql)
 
     try:
@@ -187,6 +195,15 @@ def evaluate_candidate(
 
     candidate.checked_sql = guarded.sql
     candidate.notes = list(guarded.notes)
+
+    # Before running it: a query that trips a declared hazard returns a wrong
+    # number without failing, so it must not be allowed to vote. Checked after
+    # the guard because the guard is what qualifies the table names.
+    if hazard_check is not None:
+        tripped = hazard_check(guarded.sql)
+        if tripped:
+            candidate.error = "hazard: " + "; ".join(tripped)
+            return candidate
 
     try:
         candidate.result = runner(guarded.sql)
@@ -205,11 +222,18 @@ def verify(
     allowed_tables: Collection[str] | None = None,
     max_rows: int = 5000,
     runner: Runner = run,
+    hazard_check: HazardCheck | None = None,
 ) -> Verdict:
     """Run every candidate and decide whether their agreement is convincing."""
     policy = policy or Policy()
     candidates = [
-        evaluate_candidate(sql, allowed_tables=allowed_tables, max_rows=max_rows, runner=runner)
+        evaluate_candidate(
+            sql,
+            allowed_tables=allowed_tables,
+            max_rows=max_rows,
+            runner=runner,
+            hazard_check=hazard_check,
+        )
         for sql in sqls
     ]
     return decide(candidates, policy=policy)
@@ -233,6 +257,11 @@ def decide(candidates: list[Candidate], *, policy: Policy | None = None) -> Verd
         )
 
     if not clusters:
+        hazards = [c.error for c in candidates if (c.error or "").startswith("hazard:")]
+        if hazards and len(hazards) == len([c for c in candidates if c.error]):
+            # Every candidate walked into the same declared trap. That is a
+            # refusal with a real explanation, not a generic failure.
+            return refuse(hazards[0])
         detail = candidates[0].error if len(candidates) == 1 and candidates[0].error else None
         return refuse(detail or "no candidate ran successfully")
 

@@ -39,9 +39,16 @@ RIGHT = [
        (select 1 from sales.orders o where o.order_id = p.order_id and o.status <> 'void')""",
 ]
 
+# Trips the declared fan-out hazard: payments joined through order_items.
 INFLATED = """select sum(p.net_amount) as revenue from sales.payments p
    join sales.orders o on o.order_id = p.order_id
    join sales.order_items i on i.order_id = o.order_id where o.status <> 'void'"""
+
+# Disagrees legitimately rather than hazardously: gross is before processor
+# fees, net is after. Both are defensible readings of "revenue", which is
+# exactly the kind of disagreement the vote is supposed to surface.
+GROSS = """select sum(p.gross_amount) as revenue from sales.payments p
+   join sales.orders o on o.order_id = p.order_id where o.status <> 'void'"""
 
 
 def asker(sqls, **kw):
@@ -80,18 +87,18 @@ def test_a_verified_question_is_answered_with_its_trail():
 
 
 def test_the_losing_answer_is_reported_alongside_the_winner():
-    answer = asker(RIGHT + [INFLATED]).ask(QUESTION)
+    answer = asker(RIGHT + [GROSS]).ask(QUESTION)
     assert answer.answered
     assert answer.confidence == pytest.approx(0.75)
     assert len(answer.rivals) == 1
     rival = answer.rivals[0]
     assert rival.votes == 1
-    assert rival.first_row == ["276573284.38"]
-    assert "order_items" in rival.sql
+    assert rival.first_row != answer.rows[0]  # gross is bigger than net
+    assert "gross_amount" in rival.sql
 
 
 def test_a_split_vote_refuses_but_still_shows_what_it_would_have_said():
-    answer = asker(RIGHT[:1] + [INFLATED]).ask(QUESTION)
+    answer = asker(RIGHT[:1] + [GROSS]).ask(QUESTION)
     assert not answer.answered
     assert "split decision" in answer.reason
     assert answer.rows == []  # no number is handed over
@@ -141,7 +148,7 @@ def test_an_empty_question_is_refused_without_calling_the_model():
 
 def test_the_policy_is_honoured():
     # Same candidates, stricter bar: 3 of 4 passes at 60% and fails at 80%.
-    candidates = RIGHT + [INFLATED]
+    candidates = RIGHT + [GROSS]
     assert asker(candidates).ask(QUESTION).answered
     strict = asker(candidates, policy=Policy(threshold=0.8)).ask(QUESTION)
     assert not strict.answered
@@ -154,3 +161,41 @@ def test_the_schema_is_read_once_not_once_per_question():
     a.ask(QUESTION)
     a.ask(QUESTION)
     assert a.catalog is first
+
+
+# --- declared hazards are enforced, not just described ---------------------
+
+
+def test_a_fanout_candidate_is_thrown_out_before_it_can_vote():
+    answer = asker(RIGHT + [INFLATED]).ask(QUESTION)
+    assert answer.answered
+    assert answer.ran == 3  # four drafted, the hazardous one never ran
+    assert answer.confidence == 1.0
+    assert any("order_items" in p and p.startswith("hazard:") for p in answer.problems)
+
+
+def test_a_unanimous_fanout_is_refused_with_the_hazard_as_the_reason():
+    """The measured failure this exists for.
+
+    Asked for revenue by category, the model writes the fan-out join every
+    time. Three genuinely different queries, one shared mistake, unanimous
+    agreement, a number three times too large -- and voting cannot see it,
+    because voting only measures whether candidates disagree.
+    """
+    answer = asker([INFLATED, INFLATED.replace("i.order_id = o.order_id", "i.order_id = p.order_id")]).ask(QUESTION)
+    assert not answer.answered
+    assert "order_items, payments" in answer.reason
+    assert "multiplies every payment" in answer.reason
+
+
+def test_the_declared_fix_is_not_punished():
+    """Aggregating one side first mentions both tables and is correct."""
+    fixed = """select sum(x.amt) as revenue from
+                 (select o.order_id, sum(p.net_amount) as amt
+                    from sales.payments p
+                    join sales.orders o on o.order_id = p.order_id
+                   where o.status <> 'void' group by o.order_id) x
+                 join sales.order_items i on i.order_id = x.order_id"""
+    answer = asker(RIGHT + [fixed]).ask(QUESTION)
+    assert answer.ran == 4  # not rejected
+    assert not any(p.startswith("hazard:") for p in answer.problems)

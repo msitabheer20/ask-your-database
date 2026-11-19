@@ -37,7 +37,10 @@
 
 - id: p08
   like: q10
-  question: which salespeople brought in the most money?
+  # Not "which salespeople brought in the most money?" -- that asks for a
+  # top-N, while the gold is a full breakdown over every rep. A paraphrase has
+  # to be the same question in different words, not a different question.
+  question: how much money did each of our sellers bring in?
 
 - id: p09
   like: q13

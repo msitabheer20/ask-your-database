@@ -8,7 +8,7 @@ from app.ask import Asker
 from app.config import settings
 from app.generate import ScriptedGenerator
 from app.main import app, get_asker
-from tests.test_ask import INFLATED, QUESTION, RIGHT
+from tests.test_ask import GROSS, QUESTION, RIGHT
 
 
 def db_up() -> bool:
@@ -49,7 +49,7 @@ def test_a_verified_answer_comes_back_with_its_confidence(client_for):
 
 
 def test_a_refusal_is_a_200_with_a_reason(client_for):
-    response = client_for(RIGHT[:1] + [INFLATED]).post("/ask", json={"question": QUESTION})
+    response = client_for(RIGHT[:1] + [GROSS]).post("/ask", json={"question": QUESTION})
     assert response.status_code == 200  # being unsure is not an error
     body = response.json()
     assert body["answered"] is False
@@ -58,8 +58,8 @@ def test_a_refusal_is_a_200_with_a_reason(client_for):
 
 
 def test_the_rival_answer_is_in_the_payload(client_for):
-    body = client_for(RIGHT + [INFLATED]).post("/ask", json={"question": QUESTION}).json()
-    assert body["rivals"][0]["first_row"] == ["276573284.38"]
+    body = client_for(RIGHT + [GROSS]).post("/ask", json={"question": QUESTION}).json()
+    assert body["rivals"][0]["first_row"] != body["rows"][0]
 
 
 def test_an_empty_question_is_rejected_by_validation(client_for):

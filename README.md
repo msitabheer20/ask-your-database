@@ -25,43 +25,71 @@ Early, but the parts that do not need a language model are done and tested.
 | Rule based question parsing (zero tokens) | `api/app/parse.py` |
 | Eval harness, gold set, paraphrase set | `eval/`, `api/app/evaluate.py` |
 | Verification layer: clustering, confidence, refusal | `api/app/vote.py` |
-| Candidate drafting via the Gemini REST API | `api/app/generate.py` |
+| Candidate drafting, OpenAI or Gemini, no SDK | `api/app/generate.py` |
+| Declared hazards enforced on generated SQL | `api/app/hazard.py` |
 | `POST /ask`, with the full audit trail in the response | `api/app/main.py` |
 
-223 tests. The only part that cannot be unit tested is the model itself, so
+236 tests. The only part that cannot be unit tested is the model itself, so
 everything around it is: candidates are scripted in the tests, which makes them
 about the machinery rather than about whether a model had a good day.
 
-One caveat on that table: the drafting code is written and tested against a
-stubbed transport, but it has not yet run against the live Gemini API, so the
-measured numbers below are still the rules baseline only. The ablation row for
-the verified pipeline lands when it has actually been run, not before.
+Drafting runs against OpenAI by default and Gemini with `DRAFTER=gemini`;
+`api/app/hazard.py` enforces the declared hazards on generated SQL.
 
 ## Where it stands, measured
 
 ```
-cd api && .venv/bin/python -m app.evaluate
+cd api && .venv/bin/python -m app.evaluate --model
 ```
 
-| suite | correct | of answerable | wrong numbers shown |
+| system | declared vocabulary | paraphrased | wrong numbers |
 |---|---|---|---|
-| declared vocabulary | 22/23 (96%) | 94% | 0 |
-| paraphrased | 2/13 (15%) | 0% | 0 |
+| rules + compiler, no model | 22/23 (96%) | 2/13 (15%) | 0 |
+| drafted, guarded, voted, hazard-checked | **23/23 (100%)** | **11/13 (85%)** | 2 (both in the paraphrase suite) |
 
-Read those two rows together, because the first one on its own is misleading.
+Drafting with `gpt-5.4-mini` is what turns 11 refusals into answers: the rules
+baseline cannot answer "how much cash came in during the third quarter of 2026"
+because "cash" is not in its vocabulary, and no amount of YAML fixes that
+without eventually listing every word in English. Median 1.7s per question
+against 1ms for the baseline, which is the honest cost.
 
-The same person wrote the synonym lists and the questions in
-`eval/questions.yaml`, so 96% mostly measures whether the vocabulary matches
-itself. `eval/paraphrases.yaml` asks the same questions in words that are
-deliberately absent from the semantic layer — "how much cash came in during the
-third quarter of 2026" instead of "revenue in Q3 2026" — and rule matching
-answers none of them. A test enforces that separation: if a paraphrase ever
-reuses a declared synonym, the suite fails.
+Both suites are run on every change because the first column alone is
+misleading. The same person wrote the synonym lists and the questions in
+`eval/questions.yaml`, so 96% there mostly measures whether the vocabulary
+matches itself. `eval/paraphrases.yaml` deliberately avoids every declared
+synonym, and a test fails the build if a paraphrase ever reuses one.
 
-That gap is the job description for the language model: turn 11 refusals into
-correct answers without introducing a single wrong one. The baseline's zero in
-the last column is the bar, not its accuracy — a system that declines is
-recoverable, a system that quietly returns the wrong number is not.
+Because candidates are sampled at temperature 0.8, these numbers move by a
+question or two between runs. The two failures in the last column were p10,
+which read "the size of our order book" as the wrong metric, and p13, which
+answered "name our most valuable buyer" when it should have refused as
+ambiguous — the same class of question it *does* refuse when the candidates
+happen to disagree, which is luck rather than judgement.
+
+### What the measurement actually found
+
+The first run with a live model scored 22/23 and 11/13 but produced three wrong
+answers, and all three were marked `verified` with confidence between 0.80 and
+1.00, each from three genuinely different queries. One of them was
+`revenue by product category`: every candidate reached for the same fan-out
+join, so they agreed on a number roughly three times too large.
+
+That is the limit of self-consistency, and it is not a tuning problem.
+Agreement detects mistakes candidates make *independently*. A model has
+systematic biases, so its candidates make some mistakes *together*, and no
+number of votes will see them.
+
+The fix was to stop treating the declared hazards as advice in the prompt and
+enforce them on the SQL instead (`api/app/hazard.py`). That check is
+scope-aware: the declared fix for the fan-out hazard is to aggregate one side
+in a subquery first, and such a query still mentions both tables, so only
+tables joined inside the *same* query scope are refused. Enforcing it took the
+declared suite from 22/23 with one wrong answer to 23/23 with none.
+
+The eval also caught a bug in the eval. p08 was "which salespeople brought in
+the most money?", inheriting its gold SQL from "revenue by sales rep" — but one
+asks for a top-N and the other is a full breakdown, so the system was being
+marked wrong for answering the question as asked.
 
 ## The verification layer
 
@@ -94,13 +122,18 @@ in the policy rather than left as an afterthought:
   winner has to be unanimous.
 - **A tie is never an answer**, however the threshold is set.
 
-What voting cannot do is notice a mistake every candidate makes. If the model is
-systematically drawn to the fan-out join then the majority is wrong and the
-system will report a number three times too large with high confidence. That is
-asserted as a test rather than hidden —
-`test_a_wrong_majority_is_answered_and_that_is_the_known_limit` — and it is why
-the hazards are declared in the semantic layer too. Agreement is one layer of
-defence, not the whole of it.
+What voting cannot do is notice a mistake every candidate makes. That was
+asserted as a test before there was a model to try it on
+(`test_a_wrong_majority_is_answered_and_that_is_the_known_limit`) and then
+happened for real on the first live eval run, which is what
+`api/app/hazard.py` exists to catch. Agreement is one layer of defence, not the
+whole of it:
+
+| layer | catches | misses |
+|---|---|---|
+| guard (`guard.py`) | anything that is not a plain SELECT | wrong but valid SQL |
+| voting (`vote.py`) | mistakes candidates make independently | mistakes they all make |
+| hazards (`hazard.py`) | the specific traps declared in YAML | traps nobody declared |
 
 ## Asking a question
 
@@ -151,7 +184,7 @@ api/.venv/bin/pip install -r api/requirements-dev.txt
 cd api && .venv/bin/python -m pytest
 ```
 
-223 tests. The ones that need postgres skip themselves if it is not running.
+236 tests. The ones that need postgres skip themselves if it is not running.
 
 ## Running the database
 

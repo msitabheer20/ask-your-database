@@ -268,6 +268,8 @@ def verified_system(asker) -> System:
 
 
 if __name__ == "__main__":
+    import sys
+
     layer = load_layer()
     rules = rules_system(layer)
 
@@ -275,19 +277,40 @@ if __name__ == "__main__":
     paraphrased = load_questions(EVAL_DIR / "questions.yaml", EVAL_DIR / "paraphrases.yaml")
     paraphrased = [q for q in paraphrased if "paraphrase" in q.tags]
 
+    runs = [
+        ("rules baseline, declared vocabulary", rules, declared),
+        ("rules baseline, paraphrased", rules, paraphrased),
+    ]
+
+    # The model costs money, so it only runs when asked for.
+    if "--model" in sys.argv:
+        from .ask import Asker
+        from .config import settings
+        from .generate import build_drafter
+        from .introspect import introspect
+
+        catalog = introspect()
+        asker = Asker(
+            build_drafter(catalog.to_text(), layer.to_prompt()), catalog=catalog, layer=layer
+        )
+        verified = verified_system(asker)
+        label = f"{settings.drafter}/{settings.openai_model if settings.drafter == 'openai' else settings.gemini_model}"
+        runs += [
+            (f"verified pipeline ({label}), declared vocabulary", verified, declared),
+            (f"verified pipeline ({label}), paraphrased", verified, paraphrased),
+        ]
+
     sections = []
-    for name, questions in [
-        ("rules baseline, declared vocabulary", declared),
-        ("rules baseline, paraphrased", paraphrased),
-    ]:
-        report = run_suite(name, rules, questions)
+    for name, system, questions in runs:
+        report = run_suite(name, system, questions)
         print(report.summary_line())
         sections.append(report.to_markdown())
 
     out = EVAL_DIR / "results.md"
     out.write_text(
         "# Results\n\n"
-        "Regenerate with `cd api && .venv/bin/python -m app.evaluate`.\n\n"
+        "Regenerate the baseline with `cd api && .venv/bin/python -m app.evaluate`,\n"
+        "or add `--model` to include the drafted-and-voted pipeline.\n\n"
         + "\n\n".join(sections)
         + "\n"
     )
