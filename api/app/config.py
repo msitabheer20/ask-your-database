@@ -12,6 +12,17 @@ class Settings(BaseSettings):
     google_api_key: str = ""
     openai_api_key: str = ""
 
+    # Overridable because model names change faster than this code does.
+    gemini_model: str = "gemini-2.5-flash"
+    # How many candidates to draft per question. Odd, so a clean majority is
+    # possible; 5 is enough for a 3-2 split to be visible without paying for
+    # ten round trips.
+    candidates: int = 5
+    # Low temperature writes the same query five times, which proves nothing.
+    # The candidates have to be drafted independently enough to disagree.
+    candidate_temperature: float = 0.8
+    request_timeout_seconds: float = 30.0
+
     # Hard ceiling on what a generated query is allowed to return.
     max_rows: int = 5000
     # Plan-cost ceiling. Real queries here cost 400-1800; an accidental cross
