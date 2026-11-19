@@ -113,21 +113,18 @@ def extract_sql(text: str) -> str | None:
 
 # --- transport --------------------------------------------------------------
 
-# Takes a full URL and a JSON body, returns the parsed response. Injectable so
-# the generator can be tested without reaching the network.
-Transport = Callable[[str, dict | None], dict]
+# Takes a URL, a JSON body and headers, returns the parsed response.
+# Injectable so the generators can be tested without reaching the network.
+Transport = Callable[[str, dict | None, dict], dict]
 
 
-def http_json(url: str, payload: dict | None = None) -> dict:
+def http_json(url: str, payload: dict | None = None, headers: dict | None = None) -> dict:
     body = json.dumps(payload).encode() if payload is not None else None
     request = urllib.request.Request(
         url,
         data=body,
         method="POST" if body else "GET",
-        headers={
-            "Content-Type": "application/json",
-            "x-goog-api-key": settings.google_api_key,
-        },
+        headers={"Content-Type": "application/json", **(headers or {})},
     )
     try:
         with urllib.request.urlopen(request, timeout=settings.request_timeout_seconds) as r:
@@ -145,7 +142,7 @@ def available_models(transport: Transport = http_json) -> list[str]:
     Worth calling before trusting any hardcoded model name, including the one
     in this repo's settings.
     """
-    data = transport(f"{BASE_URL}/models", None)
+    data = transport(f"{BASE_URL}/models", None, {"x-goog-api-key": settings.google_api_key})
     return [
         m.get("name", "").removeprefix("models/")
         for m in data.get("models", [])
@@ -185,7 +182,7 @@ class GeminiGenerator:
             },
         }
         try:
-            data = self.transport(url, payload)
+            data = self.transport(url, payload, {"x-goog-api-key": settings.google_api_key})
         except ModelError as e:
             return Draft(sql=None, error=str(e))
 
@@ -205,6 +202,85 @@ def _first_text(data: dict) -> str | None:
             if "text" in part:
                 return part["text"]
     return None
+
+
+# --- the openai generator ---------------------------------------------------
+
+OPENAI_URL = "https://api.openai.com/v1/chat/completions"
+
+
+@dataclass
+class OpenAIGenerator:
+    """Draws all candidates from one request using the `n` parameter.
+
+    Each choice is an independent sample, so this is not the "list five queries
+    for me" anti-pattern the Gemini path avoids -- it is five separate
+    completions that happen to share one prompt. Sharing the prompt is the
+    point: the schema and the definitions run to roughly 1,900 tokens, so five
+    separate requests would pay for them five times over.
+
+    The cost is resilience. One failed request loses every candidate for that
+    question instead of one, which the vote then reports as "nothing ran"
+    rather than silently answering from a thin majority.
+    """
+
+    catalog_text: str
+    semantic_text: str
+    model: str = field(default_factory=lambda: settings.openai_model)
+    temperature: float = field(default_factory=lambda: settings.candidate_temperature)
+    transport: Transport = http_json
+
+    def draft(self, question: str, n: int | None = None) -> list[Draft]:
+        n = settings.candidates if n is None else n
+        prompt = build_prompt(
+            question,
+            catalog_text=self.catalog_text,
+            semantic_text=self.semantic_text,
+        )
+        payload = {
+            "model": self.model,
+            "messages": [{"role": "user", "content": prompt}],
+            "n": n,
+            "temperature": self.temperature,
+            # Reasoning models reject max_tokens; this is the current name.
+            "max_completion_tokens": 2048,
+        }
+        try:
+            data = self.transport(
+                OPENAI_URL,
+                payload,
+                {"Authorization": f"Bearer {settings.openai_api_key}"},
+            )
+        except ModelError as e:
+            return [Draft(sql=None, error=str(e)) for _ in range(n)]
+
+        choices = data.get("choices", [])
+        if not choices:
+            return [Draft(sql=None, error=f"no choices in response: {json.dumps(data)[:200]}")]
+
+        drafts = []
+        for choice in choices:
+            text = (choice.get("message") or {}).get("content") or ""
+            sql = extract_sql(text)
+            if sql is None:
+                reason = choice.get("finish_reason")
+                detail = "model declined to answer"
+                if reason and reason != "stop":
+                    detail = f"no usable sql, finish_reason={reason}"
+                drafts.append(Draft(sql=None, raw=text, error=detail))
+            else:
+                drafts.append(Draft(sql=sql, raw=text))
+        return drafts
+
+
+def build_drafter(catalog_text: str, semantic_text: str):
+    """Pick the generator named in settings."""
+    name = (settings.drafter or "openai").lower()
+    if name == "gemini":
+        return GeminiGenerator(catalog_text=catalog_text, semantic_text=semantic_text)
+    if name == "openai":
+        return OpenAIGenerator(catalog_text=catalog_text, semantic_text=semantic_text)
+    raise ValueError(f"unknown drafter {name!r}, expected 'openai' or 'gemini'")
 
 
 # --- a generator for tests and for running without a key --------------------

@@ -11,6 +11,7 @@ import pytest
 
 from app.generate import (
     GeminiGenerator,
+    OpenAIGenerator,
     ModelError,
     ScriptedGenerator,
     available_models,
@@ -90,7 +91,7 @@ def test_five_independent_requests_are_made():
     seen = []
     lock = threading.Lock()
 
-    def transport(url, payload):
+    def transport(url, payload, headers):
         with lock:
             seen.append(payload["generationConfig"]["temperature"])
         return reply("select 1")
@@ -109,7 +110,7 @@ def test_five_independent_requests_are_made():
 def test_the_model_name_lands_in_the_url():
     seen = {}
 
-    def transport(url, payload):
+    def transport(url, payload, headers):
         seen["url"] = url
         return reply("select 1")
 
@@ -120,7 +121,7 @@ def test_the_model_name_lands_in_the_url():
 def test_one_failing_request_does_not_break_the_others():
     calls = {"n": 0}
 
-    def transport(url, payload):
+    def transport(url, payload, headers):
         calls["n"] += 1
         if calls["n"] == 2:
             raise ModelError("HTTP 429: rate limited")
@@ -135,7 +136,7 @@ def test_a_response_with_no_text_is_an_error_not_a_crash():
     drafts = GeminiGenerator(
         catalog_text="x",
         semantic_text="y",
-        transport=lambda url, payload: {"promptFeedback": {"blockReason": "SAFETY"}},
+        transport=lambda url, payload, headers: {"promptFeedback": {"blockReason": "SAFETY"}},
     ).draft("q", 1)
     assert drafts[0].sql is None
     assert "no text in response" in drafts[0].error
@@ -145,7 +146,7 @@ def test_a_declining_model_is_recorded_as_a_decline():
     drafts = GeminiGenerator(
         catalog_text="x",
         semantic_text="y",
-        transport=lambda url, payload: reply("CANNOT"),
+        transport=lambda url, payload, headers: reply("CANNOT"),
     ).draft("q", 1)
     assert drafts[0].sql is None
     assert drafts[0].error == "model declined to answer"
@@ -158,7 +159,7 @@ def test_available_models_lists_only_what_can_generate():
             {"name": "models/embed-only", "supportedGenerationMethods": ["embedContent"]},
         ]
     }
-    assert available_models(transport=lambda url, payload: data) == ["good"]
+    assert available_models(transport=lambda url, payload, headers: data) == ["good"]
 
 
 # --- the offline generator -------------------------------------------------
@@ -174,3 +175,106 @@ def test_the_scripted_generator_returns_what_it_was_given():
 def test_the_scripted_generator_falls_back_for_unknown_questions():
     gen = ScriptedGenerator(script={}, fallback=["select 0"])
     assert [d.sql for d in gen.draft("anything")] == ["select 0"]
+
+
+# --- the openai generator, with the network replaced ----------------------
+
+
+def openai_reply(*texts, finish_reason="stop"):
+    return {
+        "choices": [
+            {"message": {"content": t}, "finish_reason": finish_reason} for t in texts
+        ]
+    }
+
+
+def test_all_candidates_come_from_one_request():
+    calls = []
+
+    def transport(url, payload, headers):
+        calls.append(payload)
+        return openai_reply("select 1", "select 2", "select 3", "select 4", "select 5")
+
+    gen = OpenAIGenerator(catalog_text="x", semantic_text="y", transport=transport)
+    drafts = gen.draft("q", 5)
+
+    assert len(calls) == 1  # the prompt is paid for once, not five times
+    assert calls[0]["n"] == 5
+    assert [d.sql for d in drafts] == [f"select {i}" for i in range(1, 6)]
+
+
+def test_it_sends_the_bearer_token_not_the_google_header():
+    seen = {}
+
+    def transport(url, payload, headers):
+        seen.update(headers)
+        return openai_reply("select 1")
+
+    OpenAIGenerator(catalog_text="x", semantic_text="y", transport=transport).draft("q", 1)
+    assert seen["Authorization"].startswith("Bearer ")
+    assert "x-goog-api-key" not in seen
+
+
+def test_it_uses_max_completion_tokens():
+    # Reasoning models reject max_tokens outright, so the old name would turn
+    # every question into a 400.
+    seen = {}
+
+    def transport(url, payload, headers):
+        seen.update(payload)
+        return openai_reply("select 1")
+
+    OpenAIGenerator(catalog_text="x", semantic_text="y", transport=transport).draft("q", 1)
+    assert "max_completion_tokens" in seen
+    assert "max_tokens" not in seen
+
+
+def test_a_failed_request_costs_every_candidate():
+    # The documented downside of sharing one request. It must surface as n
+    # failures, not as a thin majority of one.
+    def transport(url, payload, headers):
+        raise ModelError("HTTP 429: rate limited")
+
+    drafts = OpenAIGenerator(catalog_text="x", semantic_text="y", transport=transport).draft("q", 5)
+    assert len(drafts) == 5
+    assert all(d.sql is None for d in drafts)
+
+
+def test_a_truncated_answer_says_so():
+    drafts = OpenAIGenerator(
+        catalog_text="x",
+        semantic_text="y",
+        transport=lambda url, payload, headers: openai_reply("", finish_reason="length"),
+    ).draft("q", 1)
+    assert drafts[0].error == "no usable sql, finish_reason=length"
+
+
+def test_fenced_openai_output_is_still_parsed():
+    drafts = OpenAIGenerator(
+        catalog_text="x",
+        semantic_text="y",
+        transport=lambda url, payload, headers: openai_reply("```sql\nselect 1\n```"),
+    ).draft("q", 1)
+    assert drafts[0].sql == "select 1"
+
+
+# --- picking a provider ----------------------------------------------------
+
+
+def test_the_drafter_is_chosen_by_settings(monkeypatch):
+    from app import generate
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "drafter", "openai")
+    assert isinstance(generate.build_drafter("x", "y"), OpenAIGenerator)
+    monkeypatch.setattr(settings, "drafter", "gemini")
+    assert isinstance(generate.build_drafter("x", "y"), GeminiGenerator)
+
+
+def test_an_unknown_drafter_fails_loudly(monkeypatch):
+    from app import generate
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "drafter", "llama-on-a-toaster")
+    with pytest.raises(ValueError, match="unknown drafter"):
+        generate.build_drafter("x", "y")

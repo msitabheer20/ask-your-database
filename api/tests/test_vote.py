@@ -88,17 +88,34 @@ def test_everything_failing_refuses():
 # --- the two traps ---------------------------------------------------------
 
 
-def test_identical_queries_do_not_count_as_agreement():
-    # Five copies of one query agree perfectly and prove nothing.
+def test_identical_queries_are_answered_but_not_verified():
+    # Five copies of one query agree perfectly and prove nothing. That makes
+    # the answer unconfirmed, not wrong: trivial questions converge on the one
+    # obvious query, and refusing those would gut the easy half of the job.
     verdict = decide([fake("aaa") for _ in range(5)])
-    assert not verdict.answered
-    assert "same query" in verdict.reason
+    assert verdict.answered
+    assert not verdict.verified
+    assert "not independently confirmed" in verdict.reason
     assert verdict.confidence == 1.0  # the number is real, the evidence is not
 
 
-def test_diversity_can_be_switched_off_deliberately():
+def test_strict_mode_refuses_an_unverified_answer():
+    verdict = decide([fake("aaa") for _ in range(5)], policy=Policy(refuse_unverified=True))
+    assert not verdict.answered
+    assert "nothing independently confirms it" in verdict.reason
+
+
+def test_diverse_agreement_is_verified():
+    verdict = decide([varied("aaa", i) for i in range(3)])
+    assert verdict.answered
+    assert verdict.verified
+    assert verdict.reason == ""
+
+
+def test_diversity_checking_can_be_switched_off_deliberately():
     verdict = decide([fake("aaa") for _ in range(5)], policy=Policy(require_diversity=False))
     assert verdict.answered
+    assert verdict.verified  # nothing is ever marked unverified in this mode
 
 
 def test_an_empty_winner_needs_everyone_to_agree():

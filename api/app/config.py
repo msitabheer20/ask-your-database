@@ -12,8 +12,11 @@ class Settings(BaseSettings):
     google_api_key: str = ""
     openai_api_key: str = ""
 
+    # Which provider drafts the candidates: "openai" or "gemini".
+    drafter: str = "openai"
     # Overridable because model names change faster than this code does.
     gemini_model: str = "gemini-2.5-flash"
+    openai_model: str = "gpt-5.4-mini"
     # How many candidates to draft per question. Odd, so a clean majority is
     # possible; 5 is enough for a 3-2 split to be visible without paying for
     # ten round trips.

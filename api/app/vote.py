@@ -12,7 +12,11 @@ below rather than ignored:
 
   * Agreement between identical queries is not evidence. If every candidate is
     the same query, they will agree whatever happens, and the confidence number
-    would be a lie. Diversity is checked separately from agreement.
+    would be a lie. So agreement and diversity are reported separately: a
+    single-query consensus is answered but marked unverified, because "nothing
+    independently confirmed this" is true while "this is probably wrong" is
+    not. Trivial questions converge on one obvious query, and refusing those
+    outright would make the system useless on the easy half of its job.
   * An empty result set is a magnet. Many different mistakes produce zero rows
     (a typo in a filter, the wrong date range, an inner join that matches
     nothing), so wrong queries agree on "nothing" far more easily than they
@@ -87,7 +91,12 @@ class Policy:
 
     threshold: float = 0.6
     min_voters: int = 2
+    # Two or more genuinely different queries must agree for an answer to count
+    # as verified. Off means never mark anything unverified.
     require_diversity: bool = True
+    # Refuse outright rather than answering with verified=False. Strict mode,
+    # for when a wrong number is much worse than no number.
+    refuse_unverified: bool = False
     empty_result_needs_unanimity: bool = True
 
 
@@ -99,6 +108,7 @@ class Verdict:
     clusters: list[Cluster]
     candidates: list[Candidate]
     policy: Policy
+    verified: bool = True
 
     @property
     def voters(self) -> int:
@@ -139,8 +149,10 @@ class Verdict:
                 f"{mark} {cluster.size} agreed on {cluster.fingerprint} "
                 f"({_preview(cluster.result)})"
             )
-        if self.answered:
+        if self.answered and self.verified:
             lines.append(f"answered, confidence {self.confidence:.0%}")
+        elif self.answered:
+            lines.append(f"answered UNVERIFIED, confidence {self.confidence:.0%}: {self.reason}")
         else:
             lines.append(f"declined: {self.reason}")
         return "\n".join(lines)
@@ -209,7 +221,7 @@ def decide(candidates: list[Candidate], *, policy: Policy | None = None) -> Verd
     clusters = _cluster(candidates)
     voters = sum(1 for c in candidates if c.voted)
 
-    def refuse(reason: str, confidence: float = 0.0) -> Verdict:
+    def refuse(reason: str, confidence: float = 0.0, verified: bool = False) -> Verdict:
         return Verdict(
             answered=False,
             reason=reason,
@@ -217,6 +229,7 @@ def decide(candidates: list[Candidate], *, policy: Policy | None = None) -> Verd
             clusters=clusters,
             candidates=candidates,
             policy=policy,
+            verified=verified,
         )
 
     if not clusters:
@@ -232,12 +245,15 @@ def decide(candidates: list[Candidate], *, policy: Policy | None = None) -> Verd
     winner = clusters[0]
     confidence = winner.size / voters
 
-    # Agreement between copies of one query is not independent evidence.
+    # Agreement between copies of one query is not independent evidence. It is
+    # not a reason to call the answer wrong either, so it downgrades rather
+    # than refuses unless the policy says otherwise.
     distinct = len({c.checked_sql for c in candidates if c.voted})
-    if policy.require_diversity and distinct < 2:
+    unverified = policy.require_diversity and distinct < 2
+    if unverified and policy.refuse_unverified:
         return refuse(
-            "every candidate was the same query, so their agreement says "
-            "nothing about whether it is right",
+            "every candidate was the same query, so nothing independently "
+            "confirms it",
             confidence,
         )
 
@@ -266,11 +282,17 @@ def decide(candidates: list[Candidate], *, policy: Policy | None = None) -> Verd
 
     return Verdict(
         answered=True,
-        reason="",
+        reason=(
+            "every candidate wrote the same query, so this number is not "
+            "independently confirmed"
+            if unverified
+            else ""
+        ),
         confidence=confidence,
         clusters=clusters,
         candidates=candidates,
         policy=policy,
+        verified=not unverified,
     )
 
 

@@ -39,6 +39,7 @@ class RivalAnswer:
 class Answer:
     question: str
     answered: bool
+    verified: bool = True
     reason: str = ""
     confidence: float = 0.0
     sql: str | None = None
@@ -149,6 +150,7 @@ class Asker:
         answer = Answer(
             question=question,
             answered=verdict.answered,
+            verified=verdict.verified,
             reason=verdict.reason,
             confidence=verdict.confidence,
             ran=verdict.voters,

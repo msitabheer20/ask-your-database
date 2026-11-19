@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from .ask import Answer, Asker
 from .config import settings
 from .db import read_only_cursor
-from .generate import GeminiGenerator
+from .generate import build_drafter
 from .introspect import introspect
 from .semantic import load as load_semantic
 
@@ -20,7 +20,7 @@ def get_asker() -> Asker:
     catalog = introspect()
     layer = load_semantic()
     return Asker(
-        GeminiGenerator(catalog_text=catalog.to_text(), semantic_text=layer.to_prompt()),
+        build_drafter(catalog.to_text(), layer.to_prompt()),
         catalog=catalog,
         layer=layer,
     )
@@ -43,8 +43,11 @@ def health():
         "orders": orders,
         "connected_as": user,
         "read_only": read_only,
-        "model": settings.gemini_model,
-        "model_key_set": bool(settings.google_api_key),
+        "drafter": settings.drafter,
+        "model": settings.openai_model if settings.drafter == "openai" else settings.gemini_model,
+        "model_key_set": bool(
+            settings.openai_api_key if settings.drafter == "openai" else settings.google_api_key
+        ),
     }
 
 
