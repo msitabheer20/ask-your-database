@@ -177,3 +177,29 @@ def test_the_rules_baseline_collapses_on_paraphrases():
     report = run_suite("rules", rules_system(layer), questions)
     assert report.answerable_accuracy < 0.40
     assert report.wrong_answers == 0, "even when lost, it must not invent a number"
+
+
+def test_the_verified_system_slots_into_the_harness():
+    """The voting pipeline has to satisfy the same interface as the baseline.
+
+    Checked with scripted candidates so this does not depend on a model: what
+    matters is that a refusal reaches the harness as a decline, not as a wrong
+    answer.
+    """
+    from app.evaluate import verified_system
+
+    class FakeAnswer:
+        def __init__(self, answered, sql):
+            self.answered = answered
+            self.sql = sql
+
+    class Answering:
+        def ask(self, question):
+            return FakeAnswer(True, "select 1")
+
+    class Declining:
+        def ask(self, question):
+            return FakeAnswer(False, "select 1")  # it has SQL but will not stand by it
+
+    assert verified_system(Answering())("anything") == "select 1"
+    assert verified_system(Declining())("anything") is None

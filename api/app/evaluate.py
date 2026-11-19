@@ -250,6 +250,23 @@ def rules_system(layer: SemanticLayer) -> System:
     return answer
 
 
+def verified_system(asker) -> System:
+    """The full pipeline: drafted candidates, guarded, run, and voted on.
+
+    A refusal returns None, which the harness scores as a decline rather than
+    a wrong answer. That distinction is the whole point of the project, so the
+    harness must not flatten it: declining a question it should have answered
+    costs this system a point, and so does answering one it should have
+    declined, but neither is counted as a wrong number.
+    """
+
+    def answer(question: str) -> str | None:
+        result = asker.ask(question)
+        return result.sql if result.answered else None
+
+    return answer
+
+
 if __name__ == "__main__":
     layer = load_layer()
     rules = rules_system(layer)
