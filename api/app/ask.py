@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
+from .config import settings
 from .generate import Generator
 from .hazard import HazardChecker
 from .introspect import Catalog, introspect
@@ -90,7 +91,12 @@ class Asker:
         self._catalog = catalog
         self._layer = layer
         self._hazard_check: HazardChecker | None = None
-        self.policy = policy or Policy()
+        # Settings rather than a bare Policy(), so the bar can be moved with an
+        # environment variable instead of a code change.
+        self.policy = policy or Policy(
+            threshold=settings.confidence_threshold,
+            refuse_unverified=settings.strict,
+        )
 
     @property
     def catalog(self) -> Catalog:

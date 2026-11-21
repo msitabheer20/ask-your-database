@@ -29,7 +29,7 @@ Early, but the parts that do not need a language model are done and tested.
 | Declared hazards enforced on generated SQL | `api/app/hazard.py` |
 | `POST /ask`, with the full audit trail in the response | `api/app/main.py` |
 
-236 tests. The only part that cannot be unit tested is the model itself, so
+237 tests. The only part that cannot be unit tested is the model itself, so
 everything around it is: candidates are scripted in the tests, which makes them
 about the machinery rather than about whether a model had a good day.
 
@@ -184,7 +184,7 @@ api/.venv/bin/pip install -r api/requirements-dev.txt
 cd api && .venv/bin/python -m pytest
 ```
 
-236 tests. The ones that need postgres skip themselves if it is not running.
+237 tests. The ones that need postgres skip themselves if it is not running.
 
 ## Running the database
 

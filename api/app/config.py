@@ -26,6 +26,13 @@ class Settings(BaseSettings):
     candidate_temperature: float = 0.8
     request_timeout_seconds: float = 30.0
 
+    # How much of the vote the winning answer needs. Raise it to show fewer
+    # numbers and refuse more often.
+    confidence_threshold: float = 0.6
+    # Refuse rather than answering with verified=false, for the case where a
+    # wrong number costs much more than no number.
+    strict: bool = False
+
     # Hard ceiling on what a generated query is allowed to return.
     max_rows: int = 5000
     # Plan-cost ceiling. Real queries here cost 400-1800; an accidental cross

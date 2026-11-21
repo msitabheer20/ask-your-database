@@ -199,3 +199,13 @@ def test_the_declared_fix_is_not_punished():
     answer = asker(RIGHT + [fixed]).ask(QUESTION)
     assert answer.ran == 4  # not rejected
     assert not any(p.startswith("hazard:") for p in answer.problems)
+
+
+def test_the_default_policy_comes_from_settings(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "confidence_threshold", 0.9)
+    monkeypatch.setattr(settings, "strict", True)
+    policy = Asker(ScriptedGenerator(script={})).policy
+    assert policy.threshold == 0.9
+    assert policy.refuse_unverified is True
