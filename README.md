@@ -29,7 +29,7 @@ Early, but the parts that do not need a language model are done and tested.
 | Declared hazards enforced on generated SQL | `api/app/hazard.py` |
 | `POST /ask`, with the full audit trail in the response | `api/app/main.py` |
 
-237 tests. The only part that cannot be unit tested is the model itself, so
+240 tests. The only part that cannot be unit tested is the model itself, so
 everything around it is: candidates are scripted in the tests, which makes them
 about the machinery rather than about whether a model had a good day.
 
@@ -45,7 +45,7 @@ cd api && .venv/bin/python -m app.evaluate --model
 | system | declared vocabulary | paraphrased | wrong numbers |
 |---|---|---|---|
 | rules + compiler, no model | 22/23 (96%) | 2/13 (15%) | 0 |
-| drafted, guarded, voted, hazard-checked | **23/23 (100%)** | **11/13 (85%)** | 2 (both in the paraphrase suite) |
+| drafted, guarded, voted, hazard-checked | **23/23 (100%)** | **12/13 (92%)** | 1 (in the paraphrase suite) |
 
 Drafting with `gpt-5.4-mini` is what turns 11 refusals into answers: the rules
 baseline cannot answer "how much cash came in during the third quarter of 2026"
@@ -60,11 +60,12 @@ matches itself. `eval/paraphrases.yaml` deliberately avoids every declared
 synonym, and a test fails the build if a paraphrase ever reuses one.
 
 Because candidates are sampled at temperature 0.8, these numbers move by a
-question or two between runs. The two failures in the last column were p10,
-which read "the size of our order book" as the wrong metric, and p13, which
-answered "name our most valuable buyer" when it should have refused as
-ambiguous — the same class of question it *does* refuse when the candidates
-happen to disagree, which is luck rather than judgement.
+question or two between runs. The one remaining failure is the superlative
+class: "name our most valuable buyer" and "who is our best customer?" get
+answered when they should be refused as ambiguous — valuable by money
+received, by amount ordered, or by order count? The system *does* refuse them
+when the candidates happen to disagree, which is luck rather than judgement,
+and nothing here has fixed that yet.
 
 ### What the measurement actually found
 
@@ -90,6 +91,41 @@ The eval also caught a bug in the eval. p08 was "which salespeople brought in
 the most money?", inheriting its gold SQL from "revenue by sales rep" — but one
 asks for a top-N and the other is a full breakdown, so the system was being
 marked wrong for answering the question as asked.
+
+### Candidates were being thrown away
+
+Tracing a refusal of "how many active customers do we have?" showed all five
+candidates rejected with `schema public is not readable`. The model writes
+`public.customers`, because that is Postgres' default schema and habit is
+strong. One or two candidates per question were dying this way, which is also
+where most of the run-to-run variance came from: when enough of them die, a
+clear question gets refused.
+
+The guard already repairs a *missing* schema by qualifying bare table names, so
+it now repairs a *wrong* one the same way, for known tables only. It can only
+ever repoint a table at the single readable schema, so it cannot widen what a
+query reaches, and `public.pg_shadow` is still refused because that table does
+not exist in the catalog. Fixing this removed every spurious refusal: declined
+answerable questions went from 3 and 5 to zero in both suites.
+
+### What did not work: asking the model whether it is sure
+
+The obvious fix for the superlative questions is to ask the model which metric
+a question means before drafting, and refuse when it names more than one. It
+was built, measured, and removed, because it made the system worse:
+
+| | declared | paraphrased |
+|---|---|---|
+| with the probe | 22/23, 1 wrong | 11/13, 2 wrong |
+| without it | 23/23, 0 wrong | 12/13, 1 wrong |
+
+It also failed at the one job it was added for. Asked in isolation what "name
+our most valuable buyer" means, it answers `booked_value` — one metric,
+confidently — so it never fires on the question that motivated it. A model
+eager to resolve ambiguity is a bad ambiguity detector, and that eagerness is
+the same bias that makes voting miss shared mistakes. Asking a biased judge
+whether it is biased does not work; the hazard check works because it does not
+ask.
 
 ## The verification layer
 
@@ -184,7 +220,7 @@ api/.venv/bin/pip install -r api/requirements-dev.txt
 cd api && .venv/bin/python -m pytest
 ```
 
-237 tests. The ones that need postgres skip themselves if it is not running.
+240 tests. The ones that need postgres skip themselves if it is not running.
 
 ## Running the database
 

@@ -152,6 +152,14 @@ def _check_tables(
             raise GuardError(f"table {name} is not schema-qualified")
 
         if db != schema:
+            # A model that knows the table but guesses the schema is making the
+            # same slip as one that omits the schema entirely, and the guard
+            # already repairs that. Only ever repoints at the one readable
+            # schema, so it cannot widen what a query can reach.
+            if allowed is not None and name in allowed:
+                table.set("db", exp.to_identifier(schema))
+                notes.append(f"moved {db}.{name} to {schema}.{name}")
+                continue
             raise GuardError(f"schema {db} is not readable (only {schema} is)")
 
         if allowed is not None and name not in allowed:

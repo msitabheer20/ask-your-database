@@ -19,8 +19,9 @@ def get_asker() -> Asker:
     and neither changes between questions."""
     catalog = introspect()
     layer = load_semantic()
+    semantic_text = layer.to_prompt()
     return Asker(
-        build_drafter(catalog.to_text(), layer.to_prompt()),
+        build_drafter(catalog.to_text(), semantic_text),
         catalog=catalog,
         layer=layer,
     )

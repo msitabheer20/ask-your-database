@@ -14,6 +14,7 @@ answer nobody can check is not worth much more than a guess.
 from __future__ import annotations
 
 import datetime as dt
+import time
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
@@ -117,8 +118,6 @@ class Asker:
         return self._hazard_check
 
     def ask(self, question: str, *, n: int | None = None) -> Answer:
-        import time
-
         started = time.perf_counter()
         question = (question or "").strip()
         if not question:

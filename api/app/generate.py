@@ -35,7 +35,8 @@ You write one PostgreSQL SELECT query answering the user's question.
 Rules:
 - Output only SQL. No prose, no explanation, no markdown fence.
 - SELECT only. Never write, never modify, never call administrative functions.
-- Qualify every table with its schema, like sales.orders.
+- Every table lives in the sales schema. Write sales.orders, never
+  public.orders and never a bare orders.
 - Use the metric definitions below exactly as written when they apply. They are
   the agreed meaning of these words in this business; your own reading of
   "revenue" is not.
@@ -326,3 +327,4 @@ if __name__ == "__main__":
     print(f"\n{len(models)} models available for generateContent:")
     for name in models:
         print(f"  {name}")
+

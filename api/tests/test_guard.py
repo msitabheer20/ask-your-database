@@ -154,3 +154,21 @@ def test_replaces_non_literal_limit():
 def test_rejects_junk(sql):
     with pytest.raises(GuardError):
         ok(sql)
+
+
+def test_a_wrong_schema_on_a_known_table_is_repaired():
+    # Models reach for public.* by habit. The table is real and the repair can
+    # only ever point into the one readable schema.
+    result = check("select count(*) from public.customers", allowed_tables={"customers"})
+    assert "sales.customers" in result.sql
+    assert any("moved public.customers" in n for n in result.notes)
+
+
+def test_a_wrong_schema_on_an_unknown_table_is_still_rejected():
+    with pytest.raises(GuardError, match="schema public is not readable"):
+        check("select * from public.pg_shadow", allowed_tables={"customers"})
+
+
+def test_pg_catalog_is_still_blocked():
+    with pytest.raises(GuardError, match="not readable"):
+        check("select * from pg_catalog.pg_tables", allowed_tables={"customers"})

@@ -290,8 +290,11 @@ if __name__ == "__main__":
         from .introspect import introspect
 
         catalog = introspect()
+        semantic_text = layer.to_prompt()
         asker = Asker(
-            build_drafter(catalog.to_text(), layer.to_prompt()), catalog=catalog, layer=layer
+            build_drafter(catalog.to_text(), semantic_text),
+            catalog=catalog,
+            layer=layer,
         )
         verified = verified_system(asker)
         label = f"{settings.drafter}/{settings.openai_model if settings.drafter == 'openai' else settings.gemini_model}"

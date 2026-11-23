@@ -209,3 +209,4 @@ def test_the_default_policy_comes_from_settings(monkeypatch):
     policy = Asker(ScriptedGenerator(script={})).policy
     assert policy.threshold == 0.9
     assert policy.refuse_unverified is True
+
