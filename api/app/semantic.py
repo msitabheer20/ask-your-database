@@ -8,6 +8,7 @@ loudly instead of quietly producing a plausible wrong number.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Literal
 
@@ -61,6 +62,35 @@ class Hazard(BaseModel):
     fix: str | None = None
 
 
+class Ambiguity(BaseModel):
+    """Words that rank or judge without saying by what measure.
+
+    A hazard is a wrong number the SQL can be caught producing. This is the
+    other kind: SQL that is perfectly correct for a reading of the question
+    nobody chose. There is nothing in the query to inspect, so the check has
+    to happen on the words.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    terms: list[str]
+    asks: str
+    offer: list[str] = Field(default_factory=list)
+
+
+def names_phrase(text: str, phrase: str) -> bool:
+    """True if phrase occurs in text as whole words.
+
+    Whole words matter both ways round: "sales" should not be found inside
+    "salespeople", and "top" should not be found inside "stopped".
+    """
+    haystack = " ".join((text or "").lower().split())
+    needle = " ".join((phrase or "").lower().split())
+    if not haystack or not needle:
+        return False
+    return re.search(rf"(?<!\w){re.escape(needle)}(?!\w)", haystack) is not None
+
+
 def _columns_in(snippet: str) -> set[tuple[str, str]]:
     """Table/column pairs referenced by a SQL fragment."""
     try:
@@ -80,6 +110,7 @@ class SemanticLayer(BaseModel):
     dimensions: dict[str, Dimension]
     joins: list[Join] = Field(default_factory=list)
     hazards: list[Hazard] = Field(default_factory=list)
+    ambiguous: list[Ambiguity] = Field(default_factory=list)
 
     # ---- lookup -----------------------------------------------------------
 
@@ -94,6 +125,20 @@ class SemanticLayer(BaseModel):
             if any(needle == s.lower() for s in item.synonyms):
                 return name, item
         return None
+
+    def mentions_metrics(self, text: str) -> list[str]:
+        """Which metrics the text names, by metric name or declared synonym.
+
+        Dimensions deliberately do not count. "best customer" names the thing
+        being ranked, not the measure it is ranked by, so finding "customer"
+        here must not make the question look answerable.
+        """
+        found: list[str] = []
+        for name, metric in self.metrics.items():
+            phrases = {name, name.replace("_", " "), *metric.synonyms}
+            if any(names_phrase(text, p) for p in phrases):
+                found.append(name)
+        return found
 
     def tables_used(self) -> set[str]:
         tables: set[str] = set()
@@ -120,6 +165,22 @@ class SemanticLayer(BaseModel):
                         f"synonym {synonym!r} points at both {seen[key]!r} and {name!r}"
                     )
                 seen[key] = name
+
+        for entry in self.ambiguous:
+            if not entry.terms:
+                raise SemanticError("an ambiguous entry declares no terms")
+            for term in entry.terms:
+                key = term.lower()
+                if key in seen:
+                    raise SemanticError(
+                        f"{term!r} is declared ambiguous but is also a name or "
+                        f"synonym of {seen[key]!r}; it cannot be both"
+                    )
+            for name in entry.offer:
+                if name not in self.metrics:
+                    raise SemanticError(
+                        f"ambiguous entry offers {name!r}, which is not a metric"
+                    )
 
         for metric in self.metrics.values():
             _columns_in(metric.sql)
@@ -222,6 +283,7 @@ def load(directory: Path | str = SEMANTIC_DIR) -> SemanticLayer:
         dimensions=metrics_doc.get("dimensions", {}),
         joins=(joins_doc or {}).get("joins", []),
         hazards=(joins_doc or {}).get("hazards", []),
+        ambiguous=metrics_doc.get("ambiguous", []),
     )
     layer.check_self_consistency()
     return layer

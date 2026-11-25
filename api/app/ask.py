@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
+from .clarify import Clarification, clarification_for
 from .config import settings
 from .generate import Generator
 from .hazard import HazardChecker
@@ -49,6 +50,7 @@ class Answer:
     columns: list[str] = field(default_factory=list)
     rows: list[list[Any]] = field(default_factory=list)
     truncated: bool = False
+    clarify: Clarification | None = None
     drafted: int = 0
     ran: int = 0
     distinct_queries: int = 0
@@ -122,6 +124,20 @@ class Asker:
         question = (question or "").strip()
         if not question:
             return Answer(question=question, answered=False, reason="no question asked")
+
+        # Before spending a model call: a question that ranks without saying by
+        # what has no single right answer, and agreement between candidates
+        # would only measure how alike they are, not whether they are right.
+        if settings.clarify:
+            needed = clarification_for(question, self.layer)
+            if needed is not None:
+                return Answer(
+                    question=question,
+                    answered=False,
+                    reason=str(needed),
+                    clarify=needed,
+                    elapsed_ms=(time.perf_counter() - started) * 1000,
+                )
 
         drafts = self.generator.draft(question, n)
         problems = [d.error for d in drafts if d.error]

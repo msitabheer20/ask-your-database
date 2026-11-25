@@ -27,14 +27,16 @@ Early, but the parts that do not need a language model are done and tested.
 | Verification layer: clustering, confidence, refusal | `api/app/vote.py` |
 | Candidate drafting, OpenAI or Gemini, no SDK | `api/app/generate.py` |
 | Declared hazards enforced on generated SQL | `api/app/hazard.py` |
+| Vague rankings sent back for clarification | `api/app/clarify.py` |
 | `POST /ask`, with the full audit trail in the response | `api/app/main.py` |
 
-240 tests. The only part that cannot be unit tested is the model itself, so
+270 tests. The only part that cannot be unit tested is the model itself, so
 everything around it is: candidates are scripted in the tests, which makes them
 about the machinery rather than about whether a model had a good day.
 
-Drafting runs against OpenAI by default and Gemini with `DRAFTER=gemini`;
-`api/app/hazard.py` enforces the declared hazards on generated SQL.
+Drafting runs against OpenAI by default. The Gemini path (`DRAFTER=gemini`)
+is written and tested against a stubbed transport, but it has not been run
+against the live API, so treat it as unverified.
 
 ## Where it stands, measured
 
@@ -45,7 +47,8 @@ cd api && .venv/bin/python -m app.evaluate --model
 | system | declared vocabulary | paraphrased | wrong numbers |
 |---|---|---|---|
 | rules + compiler, no model | 22/23 (96%) | 2/13 (15%) | 0 |
-| drafted, guarded, voted, hazard-checked | **23/23 (100%)** | **12/13 (92%)** | 1 (in the paraphrase suite) |
+| drafted, guarded, voted, hazard-checked | 23/23 (100%) | 12/13 (92%) | 1 (in the paraphrase suite) |
+| the same, plus the clarity check | **23/23 (100%)** | **13/13 (100%)** | **0** |
 
 Drafting with `gpt-5.4-mini` is what turns 11 refusals into answers: the rules
 baseline cannot answer "how much cash came in during the third quarter of 2026"
@@ -60,12 +63,9 @@ matches itself. `eval/paraphrases.yaml` deliberately avoids every declared
 synonym, and a test fails the build if a paraphrase ever reuses one.
 
 Because candidates are sampled at temperature 0.8, these numbers move by a
-question or two between runs. The one remaining failure is the superlative
-class: "name our most valuable buyer" and "who is our best customer?" get
-answered when they should be refused as ambiguous — valuable by money
-received, by amount ordered, or by order count? The system *does* refuse them
-when the candidates happen to disagree, which is luck rather than judgement,
-and nothing here has fixed that yet.
+question or two between runs. Both suites are clean as of the last run, but
+that is a snapshot and not a guarantee; the three rows above were measured
+within an hour of each other, on the same data, with the same model.
 
 ### What the measurement actually found
 
@@ -127,6 +127,41 @@ the same bias that makes voting miss shared mistakes. Asking a biased judge
 whether it is biased does not work; the hazard check works because it does not
 ask.
 
+### What did work: declaring the ambiguity instead
+
+The questions the probe was supposed to catch are now refused before a model is
+asked at all. `semantic/metrics.yaml` declares the words that rank or judge
+without saying by what — `best`, `worst`, `most valuable`, `performance` — and
+`api/app/clarify.py` refuses any question that uses one of them and names no
+metric anywhere:
+
+```
+'best' ranked by which measure? name one of: revenue, booked value, orders,
+average order value
+```
+
+Naming the measure disarms it, which is the property that makes the check
+usable: "which region had the highest revenue?" goes straight through, because
+it says what it wants. Every answerable question in both suites passes
+untouched, and the response carries the term and the measures on offer as
+structured fields, so a client can show them as buttons rather than prose.
+
+| | declared | paraphrased |
+|---|---|---|
+| clarity check off | 23/23, 1 wrong | 12/13, 1 wrong |
+| clarity check on | 23/23, 0 wrong | 13/13, 0 wrong |
+
+The declaration has to stay honest, so the semantic layer refuses to load if a
+word is declared ambiguous *and* listed as a metric synonym: the same word
+cannot both name a measure and fail to name one, and without that check
+whichever test ran first would silently win.
+
+This is the third time in this project that a deterministic layer has beaten
+a model asked to judge its own work — guard, hazards, and now this. The
+pattern is not that models are bad at reasoning; it is that a model asked
+whether its own answer is trustworthy brings the same biases to the second
+question as the first.
+
 ## The verification layer
 
 `api/app/vote.py` is the part that earns the trust. Five candidates are drafted
@@ -168,8 +203,12 @@ whole of it:
 | layer | catches | misses |
 |---|---|---|
 | guard (`guard.py`) | anything that is not a plain SELECT | wrong but valid SQL |
+| clarity (`clarify.py`) | questions with no single right answer | vagueness nobody declared |
 | voting (`vote.py`) | mistakes candidates make independently | mistakes they all make |
 | hazards (`hazard.py`) | the specific traps declared in YAML | traps nobody declared |
+
+Only one of those four looks at the model's output. The other three are
+deterministic, and they are the ones that moved the numbers.
 
 ## Asking a question
 
@@ -185,8 +224,9 @@ candidates ran, how many were genuinely different queries, the SQL that was
 executed, and the rival answers that lost — enough for someone to check the
 number instead of taking it on faith.
 
-Drafting needs a Gemini key in `.env` as `GOOGLE_API_KEY`. To check a key and
-see which model names it actually accepts:
+Drafting needs `OPENAI_API_KEY` in `.env`, or `GOOGLE_API_KEY` with
+`DRAFTER=gemini`. To check a Gemini key and see which model names it actually
+accepts:
 
 ```
 cd api && .venv/bin/python -m app.generate
@@ -194,9 +234,10 @@ cd api && .venv/bin/python -m app.generate
 
 ## The semantic layer
 
-`semantic/metrics.yaml` holds the business definitions, `semantic/joins.yaml` the
-canonical join paths and the ways these tables can be combined to produce a wrong
-number without producing an error.
+`semantic/metrics.yaml` holds the business definitions and the words that are
+too vague to answer, `semantic/joins.yaml` the canonical join paths and the ways
+these tables can be combined to produce a wrong number without producing an
+error.
 
 ```
 cd api && .venv/bin/python -m app.semantic

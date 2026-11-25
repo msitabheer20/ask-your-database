@@ -70,7 +70,7 @@ or add `--model` to include the drafted-and-voted pipeline.
 - wrong numbers shown: **0**
 - declined when it should have answered: 0
 - errors: 0
-- median latency: 1907ms
+- median latency: 2020ms
 
 | id | question | expected | verdict | detail |
 | --- | --- | --- | --- | --- |
@@ -101,11 +101,11 @@ or add `--model` to include the drafted-and-voted pipeline.
 ## verified pipeline (openai/gpt-5.4-mini), paraphrased
 
 - questions: **13** (11 answerable, 2 should be declined)
-- correct: **12** (92% overall, 100% of answerable)
-- wrong numbers shown: **1**
+- correct: **13** (100% overall, 100% of answerable)
+- wrong numbers shown: **0**
 - declined when it should have answered: 0
 - errors: 0
-- median latency: 2153ms
+- median latency: 2068ms
 
 | id | question | expected | verdict | detail |
 | --- | --- | --- | --- | --- |
@@ -121,4 +121,4 @@ or add `--model` to include the drafted-and-voted pipeline.
 | p10 | what is the size of our order book? | answer | correct |  |
 | p11 | how much did we knock off prices in the second quarter of 2026? | answer | correct |  |
 | p12 | how profitable are we? | refuse | correct | declined, as it should |
-| p13 | name our most valuable buyer | refuse | **ANSWERED (should decline)** | best is undefined -- by revenue, by order count, by recency? |
+| p13 | name our most valuable buyer | refuse | correct | declined, as it should |

@@ -131,3 +131,39 @@ dimensions:
   status:
     sql: orders.status
     synonyms: [status, order status, state]
+
+# Words that rank or judge without saying by what measure. A question using one
+# of these and naming no metric has no single right answer, so the system asks
+# which measure instead of quietly picking one. Naming the measure disarms the
+# check: "the region with the highest revenue" says what it wants.
+#
+# A term here must not also be a metric synonym -- check_self_consistency
+# refuses the file if it is, because the same word cannot both name a measure
+# and fail to name one.
+ambiguous:
+  - terms:
+      - best
+      - worst
+      - top
+      - biggest
+      - largest
+      - smallest
+      - highest
+      - lowest
+      - most
+      - least
+      - most valuable
+      - strongest
+      - weakest
+      - leading
+    asks: ranked by which measure?
+    offer: [revenue, booked_value, order_count, average_order_value]
+
+  - terms:
+      - performance
+      - how are we doing
+      - doing well
+      - doing badly
+      - healthy
+    asks: measured how?
+    offer: [revenue, order_count, average_order_value]

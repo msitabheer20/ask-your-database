@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     # Refuse rather than answering with verified=false, for the case where a
     # wrong number costs much more than no number.
     strict: bool = False
+    # Ask which measure instead of guessing when a question ranks without
+    # naming one. Off is a measurement switch, not a mode to run in.
+    clarify: bool = True
 
     # Hard ceiling on what a generated query is allowed to return.
     max_rows: int = 5000

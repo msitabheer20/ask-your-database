@@ -210,3 +210,36 @@ def test_the_default_policy_comes_from_settings(monkeypatch):
     assert policy.threshold == 0.9
     assert policy.refuse_unverified is True
 
+
+
+# --- questions that are refused before a model is asked --------------------
+
+
+def test_a_vague_ranking_never_reaches_the_model():
+    """Cheapest possible refusal: no model call, no query, no round trip.
+
+    Worth asserting rather than assuming -- the candidates would answer this
+    question, agree with each other, and look right while doing it.
+    """
+    gen = ScriptedGenerator(script={}, fallback=RIGHT)
+    answer = Asker(gen).ask("who is our best customer?")
+    assert not answer.answered
+    assert gen.asked == []
+    assert answer.drafted == 0
+    assert "ranked by which measure" in answer.reason
+    assert answer.clarify.term == "best"
+
+
+def test_naming_the_measure_lets_the_same_shape_of_question_through():
+    gen = ScriptedGenerator(script={}, fallback=RIGHT)
+    Asker(gen).ask("which customer brought in the most revenue?")
+    assert gen.asked == ["which customer brought in the most revenue?"]
+
+
+def test_the_clarity_check_can_be_turned_off_for_measurement(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "clarify", False)
+    gen = ScriptedGenerator(script={}, fallback=RIGHT)
+    Asker(gen).ask("who is our best customer?")
+    assert gen.asked == ["who is our best customer?"]
