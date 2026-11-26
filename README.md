@@ -29,6 +29,7 @@ Early, but the parts that do not need a language model are done and tested.
 | Declared hazards enforced on generated SQL | `api/app/hazard.py` |
 | Vague rankings sent back for clarification | `api/app/clarify.py` |
 | `POST /ask`, with the full audit trail in the response | `api/app/main.py` |
+| A page that renders that trail, refusals included | `web/` |
 
 270 tests. The only part that cannot be unit tested is the model itself, so
 everything around it is: candidates are scripted in the tests, which makes them
@@ -232,6 +233,26 @@ accepts:
 cd api && .venv/bin/python -m app.generate
 ```
 
+## The page
+
+```
+cd web && npm install && npm run dev
+```
+
+React and Vite, no UI framework, about 300 lines. It needs the API on :8000 and
+proxies to it, so the browser only ever talks to one origin and the backend
+needs no CORS middleware — one less thing configured permissively in a project
+about not trusting things.
+
+The page exists because the interesting part of an answer is everything around
+the number. Every result shows how many of the candidates agreed and how many
+were genuinely different queries, the SQL that actually ran, the rival answers
+that lost with their own SQL, and any candidate the guard or the hazard check
+threw out. A refusal is rendered as a first-class result rather than an error
+state: the fan-out refusal shows the hazard in full, and a vague question shows
+its measures as buttons, where clicking one re-asks the question with that
+measure named — which is exactly what disarms the check.
+
 ## The semantic layer
 
 `semantic/metrics.yaml` holds the business definitions and the words that are
@@ -261,7 +282,7 @@ api/.venv/bin/pip install -r api/requirements-dev.txt
 cd api && .venv/bin/python -m pytest
 ```
 
-240 tests. The ones that need postgres skip themselves if it is not running.
+270 tests. The ones that need postgres skip themselves if it is not running.
 
 ## Running the database
 

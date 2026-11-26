@@ -1,0 +1,394 @@
+/* One narrow column, system fonts, no framework. The interesting part of this
+   project is the SQL and the voting, so the page stays out of their way. */
+
+:root {
+  --bg: #fbfaf8;
+  --panel: #ffffff;
+  --ink: #16181d;
+  --muted: #6b7280;
+  --line: #e3e1dc;
+  --accent: #1f5f4e;
+  --accent-ink: #ffffff;
+  --won: #2f7d64;
+  --lost: #d0ccc4;
+  --verified: #1f5f4e;
+  --unverified: #8a5a12;
+  --refused: #8c3b3b;
+  --code-bg: #f4f2ee;
+  --radius: 10px;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #14161a;
+    --panel: #1b1e23;
+    --ink: #e8e6e1;
+    --muted: #9aa0a9;
+    --line: #2b2f36;
+    --accent: #4fae92;
+    --accent-ink: #0f1114;
+    --won: #4fae92;
+    --lost: #3a3f47;
+    --verified: #7fc9b1;
+    --unverified: #d6a658;
+    --refused: #e08a8a;
+    --code-bg: #15181c;
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg: #14161a;
+  --panel: #1b1e23;
+  --ink: #e8e6e1;
+  --muted: #9aa0a9;
+  --line: #2b2f36;
+  --accent: #4fae92;
+  --accent-ink: #0f1114;
+  --won: #4fae92;
+  --lost: #3a3f47;
+  --verified: #7fc9b1;
+  --unverified: #d6a658;
+  --refused: #e08a8a;
+  --code-bg: #15181c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+main {
+  max-width: 50rem;
+  margin: 0 auto;
+  padding: 3rem 16px 5rem;
+}
+
+header h1 {
+  margin: 0 0 0.4rem;
+  font-size: 1.9rem;
+  letter-spacing: -0.02em;
+}
+
+header p {
+  margin: 0;
+  max-width: 44rem;
+  color: var(--muted);
+}
+
+form {
+  display: flex;
+  gap: 0.5rem;
+  margin: 1.8rem 0 0.9rem;
+}
+
+input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.7rem 0.85rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+input:focus-visible,
+button:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+  border-radius: var(--radius);
+}
+
+form button {
+  padding: 0.7rem 1.3rem;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  font-weight: 600;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.examples {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.examples li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.examples button {
+  padding: 0.15rem 0;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  border-bottom: 1px dashed currentColor;
+  text-align: left;
+}
+
+.examples span {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.card {
+  margin-top: 2rem;
+  padding: 1.3rem 1.4rem 1.4rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.badge {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.badge.verified {
+  color: var(--verified);
+}
+.badge.unverified {
+  color: var(--unverified);
+}
+.badge.refused {
+  color: var(--refused);
+}
+
+.asked {
+  flex: 1;
+  min-width: 10rem;
+  color: var(--muted);
+}
+
+.elapsed {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.86rem;
+}
+
+.figure {
+  margin: 1.1rem 0 0.2rem;
+  font-size: clamp(1.9rem, 7vw, 2.9rem);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.reason {
+  margin: 1rem 0 0;
+  max-width: 44rem;
+}
+
+.note {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.scroll {
+  margin-top: 1rem;
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.93rem;
+}
+
+th,
+td {
+  padding: 0.42rem 0.8rem 0.42rem 0;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+th {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+td.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.clarify {
+  margin-top: 1.1rem;
+  padding: 0.9rem 1rem;
+  background: var(--code-bg);
+  border-radius: var(--radius);
+}
+
+.clarify p {
+  margin: 0 0 0.7rem;
+  font-weight: 600;
+}
+
+.clarify div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.clarify button {
+  padding: 0.35rem 0.8rem;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+.clarify button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.agreement {
+  margin-top: 1.3rem;
+}
+
+.agreement p {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.agreement strong {
+  color: var(--ink);
+}
+
+.bar {
+  display: flex;
+  gap: 4px;
+}
+
+.vote {
+  height: 7px;
+  flex: 1;
+  border-radius: 999px;
+  background: var(--lost);
+}
+
+.vote.won {
+  background: var(--won);
+}
+
+pre {
+  margin: 0;
+  padding: 0.8rem 0.9rem;
+  overflow-x: auto;
+  background: var(--code-bg);
+  border-radius: var(--radius);
+  font: 0.84rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+code {
+  font: 0.86em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.sql {
+  margin: 1.3rem 0 0;
+}
+
+.sql figcaption {
+  margin-bottom: 0.4rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.panel {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+}
+
+.panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.panel ul {
+  margin: 0.7rem 0 0;
+  padding-left: 1.2rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.rival {
+  margin-top: 0.9rem;
+}
+
+.rival p {
+  margin: 0 0 0.4rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.rival strong {
+  color: var(--ink);
+  font-size: 1.05rem;
+}
+
+.error {
+  border-color: var(--refused);
+}
+
+.error h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--refused);
+}
+
+footer {
+  margin-top: 2.5rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
