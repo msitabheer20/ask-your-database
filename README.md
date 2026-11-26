@@ -8,6 +8,16 @@ answer is wrong. This project generates five candidate queries for every questio
 runs all five, and only shows a number when they agree on the result. When they
 disagree, it says so instead of guessing.
 
+![A verified answer: 7,476,107.79, five of five candidates agreeing from three
+genuinely different queries, and the SQL that ran](docs/verified-answer.jpg)
+
+Every answer carries its own evidence. And a question with no single right
+answer is sent back with the measures it could have meant, rather than answered
+by whichever one the model reached for first:
+
+![A refusal: who is our best customer, ranked by which measure, offering
+revenue, booked value, orders and average order value](docs/refusal.jpg)
+
 ## Status
 
 Early, but the parts that do not need a language model are done and tested.
