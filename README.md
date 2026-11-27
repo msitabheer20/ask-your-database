@@ -40,10 +40,12 @@ Early, but the parts that do not need a language model are done and tested.
 | Vague rankings sent back for clarification | `api/app/clarify.py` |
 | `POST /ask`, with the full audit trail in the response | `api/app/main.py` |
 | A page that renders that trail, refusals included | `web/` |
+| Tests for the page, including what it must never show | `web/src/*.test.*` |
 
-270 tests. The only part that cannot be unit tested is the model itself, so
-everything around it is: candidates are scripted in the tests, which makes them
-about the machinery rather than about whether a model had a good day.
+270 python tests and 22 on the page. The only part that cannot be unit tested
+is the model itself, so everything around it is: candidates are scripted in the
+tests, which makes them about the machinery rather than about whether a model
+had a good day.
 
 Drafting runs against OpenAI by default. The Gemini path (`DRAFTER=gemini`)
 is written and tested against a stubbed transport, but it has not been run
@@ -247,6 +249,7 @@ cd api && .venv/bin/python -m app.generate
 
 ```
 cd web && npm install && npm run dev
+cd web && npm test
 ```
 
 React and Vite, no UI framework, about 300 lines. It needs the API on :8000 and
@@ -262,6 +265,13 @@ threw out. A refusal is rendered as a first-class result rather than an error
 state: the fan-out refusal shows the hazard in full, and a vague question shows
 its measures as buttons, where clicking one re-asks the question with that
 measure named — which is exactly what disarms the check.
+
+The tests are mostly about what the page must *never* do, because this is the
+layer where a trustworthy backend can still produce an untrustworthy screen: a
+figure rendered without its agreement, a refusal styled as an answer, or a
+stale number left up after a failed request. None of those would fail a single
+backend test, and all three are quiet lies. Each one has a test that was
+checked by breaking the code and watching it fail.
 
 ## The semantic layer
 

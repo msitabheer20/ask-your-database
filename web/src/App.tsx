@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { ask, health, type Answer, type Health, type Rival } from './api'
+import { isNumeric, nameTheMeasure, show } from './format'
 
 const EXAMPLES: { question: string; shows: string }[] = [
   { question: 'how much revenue did we make in Q3 2026?', shows: 'the straight case' },
@@ -20,17 +21,6 @@ const EXAMPLES: { question: string; shows: string }[] = [
   { question: 'show me revenue by product category', shows: 'refused: a declared trap' },
   { question: 'what is our profit margin?', shows: 'refused: nobody defined margin' },
 ]
-
-/** Decimals arrive as strings so they do not pick up binary rounding. Group
- *  them for reading, but never reformat the digits themselves. */
-function show(value: unknown): string {
-  if (value === null || value === undefined) return '—'
-  const text = String(value)
-  if (!/^-?\d+(\.\d+)?$/.test(text)) return text
-  const [whole, fraction] = text.split('.')
-  const grouped = Number(whole).toLocaleString('en-US')
-  return fraction ? `${grouped}.${fraction}` : grouped
-}
 
 function Badge({ answer }: { answer: Answer }) {
   if (!answer.answered) return <span className="badge refused">refused</span>
@@ -72,7 +62,7 @@ function Table({ answer }: { answer: Answer }) {
           {answer.rows.map((row, i) => (
             <tr key={i}>
               {row.map((cell, j) => (
-                <td key={j} className={/^-?\d+(\.\d+)?$/.test(String(cell)) ? 'num' : ''}>
+                <td key={j} className={isNumeric(cell) ? 'num' : ''}>
                   {show(cell)}
                 </td>
               ))}
@@ -158,13 +148,6 @@ function Problems({ problems }: { problems: string[] }) {
       </ul>
     </details>
   )
-}
-
-/** Clicking a measure re-asks the question with that measure named, which is
- *  exactly what disarms the clarity check. */
-function nameTheMeasure(question: string, measure: string): string {
-  const stripped = question.trim().replace(/\?+$/, '').trim()
-  return `${stripped} by ${measure}?`
 }
 
 export default function App() {
