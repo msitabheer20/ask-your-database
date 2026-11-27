@@ -1,0 +1,91 @@
+# The eval suite is deliberately not here. It calls a paid API and its numbers
+# move between runs, so it is something to run and read, not something to gate
+# a commit on. What CI checks is that the machinery around the model still
+# works on a machine that is not this laptop.
+
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  api:
+    name: api (${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.13']
+
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: ayd
+          POSTGRES_USER: ayd
+          POSTGRES_PASSWORD: ayd
+        # 5455 to match the compose file and the default in config.py, so the
+        # tests need no CI-specific configuration to find the database.
+        ports: ['5455:5432']
+        options: >-
+          --health-cmd "pg_isready -U ayd -d ayd"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 30
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: api/requirements-dev.txt
+
+      - name: build the warehouse
+        run: |
+          for file in db/init/*.sql; do
+            echo "-- $file"
+            psql "postgresql://ayd:ayd@localhost:5455/ayd" -v ON_ERROR_STOP=1 -q -f "$file"
+          done
+
+      - name: check the read-only role can actually read
+        # If this fails the suite would skip its database tests and report
+        # green, which is the exact kind of quiet lie this project is about.
+        run: psql "postgresql://ayd_ro:ayd_ro@localhost:5455/ayd" -t -c "select count(*) from sales.orders"
+
+      - run: pip install -r api/requirements-dev.txt
+
+      - name: pytest
+        working-directory: api
+        run: |
+          set -o pipefail
+          python -m pytest -q -rs | tee pytest.log
+          if grep -q "skipped" pytest.log; then
+            echo "::error::tests were skipped -- a skipped database test is a false green"
+            exit 1
+          fi
+
+  web:
+    name: page
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build

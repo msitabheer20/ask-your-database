@@ -1,5 +1,7 @@
 # Ask Your Database
 
+[![tests](https://github.com/msitabheer20/ask-your-database/actions/workflows/tests.yml/badge.svg)](https://github.com/msitabheer20/ask-your-database/actions/workflows/tests.yml)
+
 Ask a question in English, get a number you can actually trust — or get told that
 the system isn't sure.
 
@@ -42,10 +44,10 @@ Early, but the parts that do not need a language model are done and tested.
 | A page that renders that trail, refusals included | `web/` |
 | Tests for the page, including what it must never show | `web/src/*.test.*` |
 
-270 python tests and 22 on the page. The only part that cannot be unit tested
-is the model itself, so everything around it is: candidates are scripted in the
-tests, which makes them about the machinery rather than about whether a model
-had a good day.
+270 python tests and 22 on the page, run on every push against a real postgres.
+The only part that cannot be unit tested is the model itself, so everything
+around it is: candidates are scripted in the tests, which makes them about the
+machinery rather than about whether a model had a good day.
 
 Drafting runs against OpenAI by default. The Gemini path (`DRAFTER=gemini`)
 is written and tested against a stubbed transport, but it has not been run
@@ -302,7 +304,13 @@ api/.venv/bin/pip install -r api/requirements-dev.txt
 cd api && .venv/bin/python -m pytest
 ```
 
-270 tests. The ones that need postgres skip themselves if it is not running.
+270 tests. The ones that need postgres skip themselves if it is not running,
+which is convenient locally and dangerous in CI, so
+`.github/workflows/tests.yml` fails the build if anything skipped: a green tick
+over a suite that never reached the database is worth less than a red one.
+
+The eval is deliberately not in CI. It calls a paid API and its numbers move
+between runs, so it is something to read, not a gate.
 
 ## Running the database
 
