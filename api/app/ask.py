@@ -25,7 +25,7 @@ from .generate import Generator
 from .hazard import HazardChecker
 from .introspect import Catalog, introspect
 from .semantic import SemanticLayer, load as load_semantic
-from .vote import Policy, Verdict, verify
+from .vote import Policy, Refusal, Verdict, verify
 
 
 @dataclass
@@ -45,6 +45,9 @@ class Answer:
     answered: bool
     verified: bool = True
     reason: str = ""
+    # One of vote.Refusal, empty when nothing was refused. The prose in
+    # `reason` is for the person asking; this is for anything counting.
+    refusal: str = ""
     confidence: float = 0.0
     sql: str | None = None
     columns: list[str] = field(default_factory=list)
@@ -123,7 +126,12 @@ class Asker:
         started = time.perf_counter()
         question = (question or "").strip()
         if not question:
-            return Answer(question=question, answered=False, reason="no question asked")
+            return Answer(
+                question=question,
+                answered=False,
+                reason="no question asked",
+                refusal=Refusal.NO_QUESTION,
+            )
 
         # Before spending a model call: a question that ranks without saying by
         # what has no single right answer, and agreement between candidates
@@ -135,6 +143,7 @@ class Asker:
                     question=question,
                     answered=False,
                     reason=str(needed),
+                    refusal=Refusal.NEEDS_CLARIFICATION,
                     clarify=needed,
                     elapsed_ms=(time.perf_counter() - started) * 1000,
                 )
@@ -148,6 +157,7 @@ class Asker:
                 question=question,
                 answered=False,
                 reason="the model did not produce a usable query",
+                refusal=Refusal.NO_DRAFT,
                 drafted=len(drafts),
                 problems=problems,
                 elapsed_ms=(time.perf_counter() - started) * 1000,
@@ -182,6 +192,7 @@ class Asker:
             answered=verdict.answered,
             verified=verdict.verified,
             reason=verdict.reason,
+            refusal=verdict.refusal,
             confidence=verdict.confidence,
             ran=verdict.voters,
             distinct_queries=verdict.distinct_queries,

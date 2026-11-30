@@ -29,6 +29,7 @@ const BLANK: Answer = {
   answered: false,
   verified: true,
   reason: '',
+  refusal: '',
   confidence: 0,
   sql: null,
   columns: [],
@@ -182,6 +183,24 @@ describe('a refusal', () => {
     expect(screen.getByText(/multiplies every payment/)).toBeInTheDocument()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
     expect(screen.getByText(/1 candidate thrown out/)).toBeInTheDocument()
+  })
+
+  it('names the class of refusal beside the badge', async () => {
+    server(
+      answer({
+        question: 'how much revenue did we make in Q3 2026?',
+        reason: 'split decision: 2 candidates each for 2 different answers',
+        refusal: 'split_decision',
+        drafted: 5,
+        ran: 4,
+      }),
+    )
+    render(<App />)
+    await clickExample('how much revenue did we make in Q3 2026?')
+
+    expect(await screen.findByText('refused')).toBeInTheDocument()
+    // Underscores are for the wire, not for reading.
+    expect(screen.getByText('split decision')).toBeInTheDocument()
   })
 
   it('offers the measures a vague question could have meant', async () => {

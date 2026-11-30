@@ -8,7 +8,7 @@ which has nothing to do with where the SQL came from.
 import pytest
 
 from app.execute import ExecutionError, QueryResult
-from app.vote import Candidate, Policy, decide, verify
+from app.vote import Candidate, Policy, Refusal, decide, verify
 
 
 def fake(fingerprint, *, sql="select 1", rows=((1,),)):
@@ -171,3 +171,67 @@ def test_explain_mentions_the_decision():
     assert "3 candidates drafted" in text
     assert "3 genuinely different queries" in text
     assert "confidence 100%" in text
+
+
+# --- refusal codes ---------------------------------------------------------
+#
+# The prose in `reason` is written for whoever asked and gets reworded freely.
+# These codes are the part other things are allowed to depend on, so each
+# refusal path is pinned to the class of doubt it actually represents.
+
+
+def test_an_answer_carries_no_refusal_code():
+    verdict = decide([varied("aaa", i) for i in range(3)])
+    assert verdict.answered
+    assert verdict.refusal == ""
+
+
+def test_a_tie_is_a_split_decision():
+    verdict = decide([varied("aaa", 1), varied("bbb", 2)])
+    assert verdict.refusal == Refusal.SPLIT_DECISION
+
+
+def test_weak_agreement_is_below_the_threshold():
+    candidates = [varied("aaa", i) for i in range(2)] + [varied(f"x{i}", i + 5) for i in range(3)]
+    verdict = decide(candidates)
+    assert verdict.refusal == Refusal.BELOW_THRESHOLD
+
+
+def test_a_contested_empty_winner_says_so():
+    candidates = [varied("empty", i, rows=()) for i in range(4)] + [varied("bbb", 9)]
+    verdict = decide(candidates)
+    assert verdict.refusal == Refusal.EMPTY_RESULT
+
+
+def test_one_lone_voter_is_too_few():
+    verdict = decide([varied("aaa", 1)])
+    assert verdict.refusal == Refusal.TOO_FEW_VOTERS
+
+
+def test_nothing_running_is_its_own_class():
+    verdict = decide([Candidate(sql="select 1", error="boom")])
+    assert verdict.refusal == Refusal.NO_CANDIDATE_RAN
+
+
+def test_every_candidate_tripping_a_hazard_is_a_hazard_refusal():
+    tripped = [
+        Candidate(sql=f"select {i}", error="hazard: payments fan out through order_items")
+        for i in range(3)
+    ]
+    verdict = decide(tripped)
+    assert verdict.refusal == Refusal.HAZARD
+    # And the explanation is the hazard's own words, not a generic failure.
+    assert "fan out" in verdict.reason
+
+
+def test_clones_refused_in_strict_mode_name_the_missing_independence():
+    clones = [fake("aaa") for _ in range(3)]
+    verdict = decide(clones, policy=Policy(refuse_unverified=True))
+    assert verdict.refusal == Refusal.NO_INDEPENDENT_QUERY
+
+
+def test_clones_outside_strict_mode_answer_unverified_with_no_code():
+    clones = [fake("aaa") for _ in range(3)]
+    verdict = decide(clones)
+    assert verdict.answered and not verdict.verified
+    assert verdict.refusal == ""

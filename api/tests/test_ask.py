@@ -15,7 +15,7 @@ import pytest
 from app.ask import Asker, jsonable
 from app.config import settings
 from app.generate import Draft, ScriptedGenerator
-from app.vote import Policy
+from app.vote import Policy, Refusal
 
 
 def db_up() -> bool:
@@ -243,3 +243,34 @@ def test_the_clarity_check_can_be_turned_off_for_measurement(monkeypatch):
     gen = ScriptedGenerator(script={}, fallback=RIGHT)
     Asker(gen).ask("who is our best customer?")
     assert gen.asked == ["who is our best customer?"]
+
+
+# --- the refusal code travels with the answer ------------------------------
+
+
+def test_an_answered_question_carries_no_refusal_code():
+    answer = asker(RIGHT).ask(QUESTION)
+    assert answer.answered
+    assert answer.refusal == ""
+
+
+def test_a_clarification_is_coded_as_one():
+    answer = Asker(ScriptedGenerator(script={}, fallback=RIGHT)).ask("who is our best customer?")
+    assert answer.refusal == Refusal.NEEDS_CLARIFICATION
+
+
+def test_an_empty_question_is_coded_rather_than_lumped_in_with_failures():
+    answer = Asker(ScriptedGenerator(script={})).ask("   ")
+    assert answer.refusal == Refusal.NO_QUESTION
+
+
+def test_a_model_that_drafts_nothing_usable_is_its_own_class():
+    answer = Asker(ScriptedGenerator(script={QUESTION: []})).ask(QUESTION)
+    assert not answer.answered
+    assert answer.refusal == Refusal.NO_DRAFT
+
+
+def test_a_hazard_refusal_keeps_the_hazard_code_from_the_vote():
+    answer = asker([INFLATED] * 3).ask(QUESTION)
+    assert not answer.answered
+    assert answer.refusal == Refusal.HAZARD

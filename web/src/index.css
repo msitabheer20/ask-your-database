@@ -193,6 +193,12 @@ button:disabled {
   color: var(--refused);
 }
 
+.refusal-code {
+  font: 0.74rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
 .asked {
   flex: 1;
   min-width: 10rem;

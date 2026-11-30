@@ -107,6 +107,31 @@ class Policy:
     empty_result_needs_unanimity: bool = True
 
 
+class Refusal:
+    """Why an answer was withheld, as a word rather than a sentence.
+
+    The prose in ``reason`` is written for whoever asked the question, so it
+    names concrete numbers and gets rewritten whenever the wording improves.
+    Nothing downstream should have to match on it. These codes are the stable
+    half: they say which class of doubt stopped the answer, which is what a
+    dashboard groups by, what an alert fires on, and what tells you whether a
+    week of refusals was the model failing or the questions being vague.
+    """
+
+    # Nothing to vote on.
+    NO_QUESTION = "no_question"
+    NEEDS_CLARIFICATION = "needs_clarification"
+    NO_DRAFT = "no_draft"
+    NO_CANDIDATE_RAN = "no_candidate_ran"
+    HAZARD = "hazard"
+    TOO_FEW_VOTERS = "too_few_voters"
+    # Ran, and the agreement was not convincing.
+    NO_INDEPENDENT_QUERY = "no_independent_query"
+    SPLIT_DECISION = "split_decision"
+    BELOW_THRESHOLD = "below_threshold"
+    EMPTY_RESULT = "empty_result"
+
+
 @dataclass
 class Verdict:
     answered: bool
@@ -116,6 +141,8 @@ class Verdict:
     candidates: list[Candidate]
     policy: Policy
     verified: bool = True
+    # Empty on an answer: there is nothing to explain when nothing was refused.
+    refusal: str = ""
 
     @property
     def voters(self) -> int:
@@ -245,10 +272,13 @@ def decide(candidates: list[Candidate], *, policy: Policy | None = None) -> Verd
     clusters = _cluster(candidates)
     voters = sum(1 for c in candidates if c.voted)
 
-    def refuse(reason: str, confidence: float = 0.0, verified: bool = False) -> Verdict:
+    def refuse(
+        reason: str, code: str, confidence: float = 0.0, verified: bool = False
+    ) -> Verdict:
         return Verdict(
             answered=False,
             reason=reason,
+            refusal=code,
             confidence=confidence,
             clusters=clusters,
             candidates=candidates,
@@ -261,14 +291,15 @@ def decide(candidates: list[Candidate], *, policy: Policy | None = None) -> Verd
         if hazards and len(hazards) == len([c for c in candidates if c.error]):
             # Every candidate walked into the same declared trap. That is a
             # refusal with a real explanation, not a generic failure.
-            return refuse(hazards[0])
+            return refuse(hazards[0], Refusal.HAZARD)
         detail = candidates[0].error if len(candidates) == 1 and candidates[0].error else None
-        return refuse(detail or "no candidate ran successfully")
+        return refuse(detail or "no candidate ran successfully", Refusal.NO_CANDIDATE_RAN)
 
     if voters < policy.min_voters:
         return refuse(
             f"only {voters} of {len(candidates)} candidates ran, "
-            f"so there was nothing to check the answer against"
+            f"so there was nothing to check the answer against",
+            Refusal.TOO_FEW_VOTERS,
         )
 
     winner = clusters[0]
@@ -283,6 +314,7 @@ def decide(candidates: list[Candidate], *, policy: Policy | None = None) -> Verd
         return refuse(
             "every candidate was the same query, so nothing independently "
             "confirms it",
+            Refusal.NO_INDEPENDENT_QUERY,
             confidence,
         )
 
@@ -290,6 +322,7 @@ def decide(candidates: list[Candidate], *, policy: Policy | None = None) -> Verd
         return refuse(
             f"split decision: {winner.size} candidates each for "
             f"{len(clusters)} different answers",
+            Refusal.SPLIT_DECISION,
             confidence,
         )
 
@@ -297,6 +330,7 @@ def decide(candidates: list[Candidate], *, policy: Policy | None = None) -> Verd
         return refuse(
             f"only {winner.size} of {voters} candidates agreed "
             f"({confidence:.0%}, below the {policy.threshold:.0%} bar)",
+            Refusal.BELOW_THRESHOLD,
             confidence,
         )
 
@@ -306,6 +340,7 @@ def decide(candidates: list[Candidate], *, policy: Policy | None = None) -> Verd
             return refuse(
                 "the leading answer is an empty result, which wrong queries "
                 "agree on too easily, and agreement was not unanimous",
+                Refusal.EMPTY_RESULT,
                 confidence,
             )
 

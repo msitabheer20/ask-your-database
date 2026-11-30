@@ -40,11 +40,12 @@ Early, but the parts that do not need a language model are done and tested.
 | Candidate drafting, OpenAI or Gemini, no SDK | `api/app/generate.py` |
 | Declared hazards enforced on generated SQL | `api/app/hazard.py` |
 | Vague rankings sent back for clarification | `api/app/clarify.py` |
+| Typed refusal codes, so refusals can be counted | `api/app/vote.py` |
 | `POST /ask`, with the full audit trail in the response | `api/app/main.py` |
 | A page that renders that trail, refusals included | `web/` |
 | Tests for the page, including what it must never show | `web/src/*.test.*` |
 
-270 python tests and 22 on the page, run on every push against a real postgres.
+284 python tests and 23 on the page, run on every push against a real postgres.
 The only part that cannot be unit tested is the model itself, so everything
 around it is: candidates are scripted in the tests, which makes them about the
 machinery rather than about whether a model had a good day.

@@ -23,6 +23,10 @@ export type Answer = {
   answered: boolean
   verified: boolean
   reason: string
+  /** One of vote.Refusal, '' when nothing was refused. `reason` is the prose
+   *  for the person asking; this is the class of doubt, stable enough to
+   *  group or chart by. */
+  refusal: string
   confidence: number
   sql: string | null
   columns: string[]

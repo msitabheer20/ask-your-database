@@ -23,7 +23,16 @@ const EXAMPLES: { question: string; shows: string }[] = [
 ]
 
 function Badge({ answer }: { answer: Answer }) {
-  if (!answer.answered) return <span className="badge refused">refused</span>
+  if (!answer.answered)
+    return (
+      <>
+        <span className="badge refused">refused</span>
+        {/* The code, not the sentence: the sentence is already below, and
+            seeing which class of refusal this was is what makes two
+            refusals comparable. */}
+        {answer.refusal && <span className="refusal-code">{answer.refusal.replace(/_/g, ' ')}</span>}
+      </>
+    )
   if (!answer.verified) return <span className="badge unverified">unverified</span>
   return <span className="badge verified">verified</span>
 }
